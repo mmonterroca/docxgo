@@ -256,7 +256,7 @@ export interface OpenLimits {
   maxTotalSize?: number;
   /** Max bytes of the compressed .docx. Default 512 MiB. */
   maxPackageSize?: number;
-  /** Max XML elements parsed across the document, styles, headers, footers and properties. Default 1,000,000. */
+  /** Max XML elements parsed across the document, styles, headers, footers, properties and relationships. Default 1,000,000. */
   maxElements?: number;
   /** Max XML attributes (namespace declarations included) parsed across the same parts. Default 4,000,000. */
   maxAttributes?: number;

@@ -296,3 +296,33 @@ func TestDefaultLimits_ParseLimits(t *testing.T) {
 		t.Fatalf("DefaultLimits() = %+v", got)
 	}
 }
+
+func TestParsePackage_MaxElementsCountsRelationships(t *testing.T) {
+	rels := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		`<Relationship Id="a" Type="t" Target="x"/><Relationship Id="b" Type="t" Target="y"/></Relationships>`
+	header := []byte(`<w:hdr xmlns:w="urn:w"><w:p/></w:hdr>`)
+
+	tests := map[string]*Package{
+		"document": {MainDocument: []byte(fourElementDocument), DocumentRelationships: []byte(rels)},
+		"header": {
+			MainDocument: []byte(fourElementDocument),
+			Headers:      map[string][]byte{"word/header1.xml": header},
+			RawParts:     map[string][]byte{"word/_rels/header1.xml.rels": []byte(rels)},
+		},
+	}
+	for name, pkg := range tests {
+		t.Run(name, func(t *testing.T) {
+			// 4 document elements, 2 header elements when present, 3 per .rels.
+			limit := 7
+			if pkg.Headers != nil {
+				limit = 9
+			}
+			if err := parseWithLimits(t, pkg, Limits{MaxElements: limit}); err != nil {
+				t.Fatalf("at the limit: %v", err)
+			}
+			if err := parseWithLimits(t, pkg, Limits{MaxElements: limit - 1}); !isLimitExceeded(err) {
+				t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
+			}
+		})
+	}
+}

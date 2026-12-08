@@ -71,9 +71,9 @@ func WithMaxPackageSize(n int64) OpenOption {
 }
 
 // WithMaxElements caps the number of XML elements parsed across the
-// document, styles, headers, footers and properties parts. In memory each
-// element costs far more than its markup, so this is what bounds a small,
-// highly compressible document. n <= 0 removes the limit.
+// document, styles, headers, footers, properties and relationships parts.
+// In memory each element costs far more than its markup, so this is what
+// bounds a small, highly compressible document. n <= 0 removes the limit.
 func WithMaxElements(n int) OpenOption {
 	return func(c *openConfig) { c.limits.MaxElements = n }
 }

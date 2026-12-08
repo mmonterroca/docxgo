@@ -7,6 +7,7 @@
 package reader
 
 import (
+	"bytes"
 	"encoding/xml"
 	stderrors "errors"
 	stdpath "path"
@@ -89,7 +90,7 @@ func ParsePackageWithLimits(pkg *Package, limits Limits) (*ParsedPackage, error)
 
 	if len(pkg.RootRelationships) > 0 {
 		var rels xmlstructs.Relationships
-		if err := decodeXML(pkg.RootRelationships, &rels, constants.PathRels); err != nil {
+		if err := decodeXML(pkg.RootRelationships, &rels, constants.PathRels, budget); err != nil {
 			return nil, err
 		}
 		parsed.RootRelationships = &rels
@@ -97,7 +98,7 @@ func ParsePackageWithLimits(pkg *Package, limits Limits) (*ParsedPackage, error)
 
 	if len(pkg.DocumentRelationships) > 0 {
 		var rels xmlstructs.Relationships
-		if err := decodeXML(pkg.DocumentRelationships, &rels, constants.PathDocRels); err != nil {
+		if err := decodeXML(pkg.DocumentRelationships, &rels, constants.PathDocRels, budget); err != nil {
 			return nil, err
 		}
 		parsed.DocumentRelationships = &rels
@@ -149,7 +150,11 @@ func ParsePackageWithLimits(pkg *Package, limits Limits) (*ParsedPackage, error)
 		parsed.FooterTrees[name] = tree
 	}
 
-	parsed.PartRelationships = partRelationships(pkg, pkg.Headers, pkg.Footers)
+	partRels, err := partRelationships(pkg, budget, pkg.Headers, pkg.Footers)
+	if err != nil {
+		return nil, err
+	}
+	parsed.PartRelationships = partRels
 
 	for name, data := range pkg.ThemeParts {
 		if len(data) == 0 {
@@ -161,9 +166,15 @@ func ParsePackageWithLimits(pkg *Package, limits Limits) (*ParsedPackage, error)
 	return parsed, nil
 }
 
-func decodeXML(data []byte, dest interface{}, part string) error {
+// decodeXML unmarshals part into dest after charging its elements and
+// attributes to budget.
+func decodeXML(data []byte, dest interface{}, part string, budget *elementBudget) error {
 	if len(data) == 0 {
 		return errors.Errorf(errors.ErrCodeInvalidState, opParsePackage, "%s is empty", part)
+	}
+
+	if err := chargeXML(data, budget); err != nil {
+		return xmlPartError(part, err)
 	}
 
 	if err := xml.Unmarshal(data, dest); err != nil {
@@ -171,6 +182,29 @@ func decodeXML(data []byte, dest interface{}, part string) error {
 	}
 
 	return nil
+}
+
+// chargeXML charges the elements and attributes of data to budget without
+// building anything, so that a struct unmarshal can be bounded before it
+// allocates. Malformed XML is left for the unmarshal to report.
+func chargeXML(data []byte, budget *elementBudget) error {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	depth := 0
+	for {
+		tok, err := dec.RawToken()
+		if err != nil {
+			return nil
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			depth++
+			if err := budget.add(depth, len(t.Attr)); err != nil {
+				return err
+			}
+		case xml.EndElement:
+			depth--
+		}
+	}
 }
 
 // relsPathFor returns the archive path of a part's relationships file,
@@ -184,8 +218,8 @@ func relsPathFor(partPath string) string {
 // them keyed the same way. Parts without a .rels file — or with one that fails
 // to parse — are simply omitted, so hydration falls back to document-wide
 // resolution rather than failing the whole document open over a part that was
-// previously ignored entirely.
-func partRelationships(pkg *Package, partSets ...map[string][]byte) map[string]*xmlstructs.Relationships {
+// previously ignored entirely. Only a resource limit fails the open.
+func partRelationships(pkg *Package, budget *elementBudget, partSets ...map[string][]byte) (map[string]*xmlstructs.Relationships, error) {
 	out := make(map[string]*xmlstructs.Relationships)
 	for _, parts := range partSets {
 		for name := range parts {
@@ -198,13 +232,16 @@ func partRelationships(pkg *Package, partSets ...map[string][]byte) map[string]*
 				continue
 			}
 			var rels xmlstructs.Relationships
-			if err := decodeXML(data, &rels, relsName); err != nil {
+			if err := decodeXML(data, &rels, relsName, budget); err != nil {
+				if isLimitError(err) {
+					return nil, err
+				}
 				continue
 			}
 			out[name] = &rels
 		}
 	}
-	return out
+	return out, nil
 }
 
 func xmlPartError(part string, err error) error {
@@ -212,7 +249,7 @@ func xmlPartError(part string, err error) error {
 		return nil
 	}
 	code := errors.ErrCodeXML
-	if stderrors.Is(err, &errors.DocxError{Code: errors.ErrCodeLimitExceeded}) {
+	if isLimitError(err) {
 		code = errors.ErrCodeLimitExceeded
 	}
 	return &errors.DocxError{
@@ -221,4 +258,8 @@ func xmlPartError(part string, err error) error {
 		Err:     err,
 		Context: map[string]interface{}{"part": part},
 	}
+}
+
+func isLimitError(err error) bool {
+	return stderrors.Is(err, &errors.DocxError{Code: errors.ErrCodeLimitExceeded})
 }

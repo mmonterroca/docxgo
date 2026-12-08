@@ -41,10 +41,10 @@ type Limits struct {
 	MaxTotalSize int64
 	// MaxPackageSize caps the size of the compressed archive itself.
 	MaxPackageSize int64
-	// MaxElements caps the number of XML elements parsed into trees across
-	// the document, styles, headers, footers and properties parts. Each
-	// element costs far more memory than its markup, so this bounds what a
-	// small, highly compressible part can expand to.
+	// MaxElements caps the number of XML elements parsed across the
+	// document, styles, headers, footers, properties and relationships
+	// parts. Each element costs far more memory than its markup, so this
+	// bounds what a small, highly compressible part can expand to.
 	MaxElements int
 	// MaxAttributes caps the number of XML attributes, namespace
 	// declarations included, parsed into those same trees. It bounds a part
