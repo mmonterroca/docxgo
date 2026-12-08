@@ -34,10 +34,13 @@ func NewDocument() domain.Document {
 // The returned document can be inspected or modified using the same APIs as a
 // newly created document. Unknown elements are preserved internally so future
 // writes keep original content whenever possible.
-func OpenDocument(path string) (domain.Document, error) {
+//
+// Opening enforces resource limits (see DefaultMaxPartSize and related
+// constants); pass OpenOptions to change them.
+func OpenDocument(path string, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocument"
 
-	pkg, err := reader.LoadPackageFromPath(path)
+	pkg, err := reader.LoadPackageFromPathWithLimits(path, newOpenConfig(opts).limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
@@ -47,11 +50,11 @@ func OpenDocument(path string) (domain.Document, error) {
 
 // OpenDocumentFromBytes loads a .docx archive provided as an in-memory byte
 // slice. This is useful when documents are already buffered or retrieved from
-// external services.
-func OpenDocumentFromBytes(data []byte) (domain.Document, error) {
+// external services. It enforces the same limits as OpenDocument.
+func OpenDocumentFromBytes(data []byte, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocumentFromBytes"
 
-	pkg, err := reader.LoadPackageFromBytes(data)
+	pkg, err := reader.LoadPackageFromBytesWithLimits(data, newOpenConfig(opts).limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
@@ -61,11 +64,12 @@ func OpenDocumentFromBytes(data []byte) (domain.Document, error) {
 
 // OpenDocumentFromReader loads a .docx archive from any io.Reader.
 // The stream is buffered in memory to satisfy the random-access requirements
-// of the DOCX zip container.
-func OpenDocumentFromReader(r io.Reader) (domain.Document, error) {
+// of the DOCX zip container. It enforces the same limits as OpenDocument;
+// WithMaxPackageSize also bounds how much of r is buffered.
+func OpenDocumentFromReader(r io.Reader, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocumentFromReader"
 
-	pkg, err := reader.LoadPackageFromStream(r)
+	pkg, err := reader.LoadPackageFromStreamWithLimits(r, newOpenConfig(opts).limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
