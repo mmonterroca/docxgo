@@ -73,6 +73,10 @@ func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, pre
 	// without children, such as <w:t xml:space="preserve"> </w:t>, it can be
 	// the content itself.
 	var allText strings.Builder
+	// The character data nodes that are not entirely whitespace. Built
+	// incrementally: comments split text into many nodes, and appending to a
+	// string would recopy it for each one.
+	var meaningfulText strings.Builder
 
 	for {
 		tokenStart := int(dec.InputOffset())
@@ -96,6 +100,8 @@ func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, pre
 				text := allText.String()
 				if len(elem.Children) == 0 && (preserve || strings.Trim(text, " \t\r\n") != "") {
 					elem.Text = text
+				} else {
+					elem.Text = meaningfulText.String()
 				}
 				elem.ContentEndOffset = tokenStart
 				elem.EndOffset = int(dec.InputOffset())
@@ -108,7 +114,7 @@ func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, pre
 			if len(bytes.TrimSpace([]byte(t))) == 0 {
 				continue
 			}
-			elem.Text += string(t)
+			meaningfulText.Write(t)
 		}
 	}
 }
