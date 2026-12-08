@@ -26,6 +26,7 @@ const (
 	opLoadFromBytes  = "reader.LoadPackageFromBytes"
 	opLoadFromStream = "reader.LoadPackageFromStream"
 	opLoadFromZip    = "reader.loadFromZip"
+	opLoadPackage    = "reader.LoadPackage"
 
 	// maxPrealloc caps how much of a part's declared size is allocated up
 	// front; larger parts grow the buffer as they are read.
@@ -76,7 +77,7 @@ func LoadPackageWithLimits(r io.ReaderAt, size int64, limits Limits) (*Package, 
 	if r == nil {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opLoadFromStream, "reader cannot be nil")
 	}
-	if err := limits.checkPackageSize(opLoadFromStream, size); err != nil {
+	if err := limits.checkPackageSize(opLoadPackage, size); err != nil {
 		return nil, err
 	}
 
@@ -127,7 +128,11 @@ func LoadPackageFromStreamWithLimits(r io.Reader, limits Limits) (*Package, erro
 	}
 	src := r
 	if limits.MaxPackageSize > 0 {
-		src = io.LimitReader(r, limits.MaxPackageSize+1)
+		readMax := limits.MaxPackageSize + 1
+		if readMax < 0 { // MaxPackageSize == math.MaxInt64
+			readMax = math.MaxInt64
+		}
+		src = io.LimitReader(r, readMax)
 	}
 	data, err := io.ReadAll(src)
 	if err != nil {

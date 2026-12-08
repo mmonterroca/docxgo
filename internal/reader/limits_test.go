@@ -12,6 +12,7 @@ import (
 	"compress/flate"
 	stderrors "errors"
 	"hash/crc32"
+	"math"
 	"strings"
 	"testing"
 
@@ -105,6 +106,15 @@ func TestLimits_PackageSize(t *testing.T) {
 	}
 }
 
+func TestLimits_MaxInt64PackageSize(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(nil))
+	limits := DefaultLimits()
+	limits.MaxPackageSize = math.MaxInt64
+	if _, err := LoadPackageFromStreamWithLimits(bytes.NewReader(data), limits); err != nil {
+		t.Fatalf("LoadPackageFromStreamWithLimits(MaxPackageSize=MaxInt64): %v", err)
+	}
+}
+
 func TestLimits_ZeroDisables(t *testing.T) {
 	data := buildRawZipPackage(t, minimalParts(map[string]string{
 		"word/media/big.bin": strings.Repeat("\x00", 4096),
@@ -114,8 +124,10 @@ func TestLimits_ZeroDisables(t *testing.T) {
 	}
 }
 
-// A part whose header understates its size must not get past the limits:
-// the bytes actually read are what count.
+// A part whose header understates its size must not load. archive/zip already
+// rejects reading past the declared size, so this guards the end-to-end
+// outcome; TestReadZipFile_StopsAfterLimit and TestReadBudget cover the
+// reader's own read-time caps, which are defense in depth behind it.
 func TestLimits_ForgedDeclaredSize(t *testing.T) {
 	content := bytes.Repeat([]byte{0}, 64<<10)
 
