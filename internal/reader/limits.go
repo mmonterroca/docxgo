@@ -20,7 +20,15 @@ const (
 	DefaultMaxPartSize    = 64 << 20  // 64 MiB decompressed, per part
 	DefaultMaxTotalSize   = 512 << 20 // 512 MiB decompressed, all parts
 	DefaultMaxPackageSize = 512 << 20 // 512 MiB compressed archive
+	DefaultMaxElements    = 1000000   // XML elements, all parsed parts
+	DefaultMaxAttributes  = 4000000   // XML attributes, all parsed parts
 )
+
+// MaxXMLDepth caps how deeply XML elements may nest in a parsed part. The
+// parser recurses once per level, so without a cap a small, deeply nested
+// part exhausts the goroutine stack, which is fatal. Unlike Limits it cannot
+// be disabled; WordprocessingML documents nest a few dozen levels deep.
+const MaxXMLDepth = 10000
 
 // Limits bounds the resources spent loading a DOCX archive. A field value of
 // zero or less disables that limit.
@@ -33,15 +41,27 @@ type Limits struct {
 	MaxTotalSize int64
 	// MaxPackageSize caps the size of the compressed archive itself.
 	MaxPackageSize int64
+	// MaxElements caps the number of XML elements parsed into trees across
+	// the document, styles, headers, footers and properties parts. Each
+	// element costs far more memory than its markup, so this bounds what a
+	// small, highly compressible part can expand to.
+	MaxElements int
+	// MaxAttributes caps the number of XML attributes, namespace
+	// declarations included, parsed into those same trees. It bounds a part
+	// made of few elements with very many attributes each.
+	MaxAttributes int
 }
 
-// DefaultLimits returns the limits used by the LoadPackage* functions.
+// DefaultLimits returns the limits used by the LoadPackage* functions and
+// ParsePackage.
 func DefaultLimits() Limits {
 	return Limits{
 		MaxEntries:     DefaultMaxEntries,
 		MaxPartSize:    DefaultMaxPartSize,
 		MaxTotalSize:   DefaultMaxTotalSize,
 		MaxPackageSize: DefaultMaxPackageSize,
+		MaxElements:    DefaultMaxElements,
+		MaxAttributes:  DefaultMaxAttributes,
 	}
 }
 
@@ -120,6 +140,39 @@ func (b *readBudget) consume(name string, n int64) error {
 	b.used += n
 	if b.limits.MaxTotalSize > 0 && b.used > b.limits.MaxTotalSize {
 		return limitExceeded(opLoadFromZip, "archive exceeds total decompressed size limit of %d bytes", b.limits.MaxTotalSize)
+	}
+	return nil
+}
+
+// elementBudget counts the XML elements and attributes parsed for one
+// document, across all of its parts.
+type elementBudget struct {
+	maxElements   int
+	maxAttributes int
+	elements      int
+	attributes    int
+}
+
+func newElementBudget(limits Limits) *elementBudget {
+	return &elementBudget{maxElements: limits.MaxElements, maxAttributes: limits.MaxAttributes}
+}
+
+// add records one more element with attrs attributes at the given nesting
+// depth (1 for a root). A nil budget enforces only MaxXMLDepth.
+func (b *elementBudget) add(depth, attrs int) error {
+	if depth > MaxXMLDepth {
+		return limitExceeded(opParsePackage, "XML nesting depth exceeds limit of %d", MaxXMLDepth)
+	}
+	if b == nil {
+		return nil
+	}
+	b.elements++
+	if b.maxElements > 0 && b.elements > b.maxElements {
+		return limitExceeded(opParsePackage, "document exceeds limit of %d XML elements", b.maxElements)
+	}
+	b.attributes += attrs
+	if b.maxAttributes > 0 && b.attributes > b.maxAttributes {
+		return limitExceeded(opParsePackage, "document exceeds limit of %d XML attributes", b.maxAttributes)
 	}
 	return nil
 }

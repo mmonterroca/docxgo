@@ -40,12 +40,13 @@ func NewDocument() domain.Document {
 func OpenDocument(path string, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocument"
 
-	pkg, err := reader.LoadPackageFromPathWithLimits(path, newOpenConfig(opts).limits)
+	cfg := newOpenConfig(opts)
+	pkg, err := reader.LoadPackageFromPathWithLimits(path, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
 
-	return reconstructFromPackage(pkg, op)
+	return reconstructFromPackage(pkg, cfg, op)
 }
 
 // OpenDocumentFromBytes loads a .docx archive provided as an in-memory byte
@@ -54,12 +55,13 @@ func OpenDocument(path string, opts ...OpenOption) (domain.Document, error) {
 func OpenDocumentFromBytes(data []byte, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocumentFromBytes"
 
-	pkg, err := reader.LoadPackageFromBytesWithLimits(data, newOpenConfig(opts).limits)
+	cfg := newOpenConfig(opts)
+	pkg, err := reader.LoadPackageFromBytesWithLimits(data, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
 
-	return reconstructFromPackage(pkg, op)
+	return reconstructFromPackage(pkg, cfg, op)
 }
 
 // OpenDocumentFromReader loads a .docx archive from any io.Reader.
@@ -69,16 +71,17 @@ func OpenDocumentFromBytes(data []byte, opts ...OpenOption) (domain.Document, er
 func OpenDocumentFromReader(r io.Reader, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocumentFromReader"
 
-	pkg, err := reader.LoadPackageFromStreamWithLimits(r, newOpenConfig(opts).limits)
+	cfg := newOpenConfig(opts)
+	pkg, err := reader.LoadPackageFromStreamWithLimits(r, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
 
-	return reconstructFromPackage(pkg, op)
+	return reconstructFromPackage(pkg, cfg, op)
 }
 
-func reconstructFromPackage(pkg *reader.Package, op string) (domain.Document, error) {
-	parsed, err := reader.ParsePackage(pkg)
+func reconstructFromPackage(pkg *reader.Package, cfg openConfig, op string) (domain.Document, error) {
+	parsed, err := reader.ParsePackageWithLimits(pkg, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}

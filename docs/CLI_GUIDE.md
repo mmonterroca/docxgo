@@ -392,6 +392,10 @@ Opening fails with `LIMIT_EXCEEDED` when the archive breaks a resource limit. Th
 | `maxPartSize` | 67108864 (64 MiB) | Decompressed bytes of a single part |
 | `maxTotalSize` | 536870912 (512 MiB) | Decompressed bytes of all parts combined |
 | `maxPackageSize` | 536870912 (512 MiB) | Bytes of the compressed .docx |
+| `maxElements` | 1,000,000 | XML elements parsed across the document, styles, headers, footers and properties parts |
+| `maxAttributes` | 4,000,000 | XML attributes, namespace declarations included, parsed across the same parts |
+
+The size limits alone do not bound memory: every parsed XML element costs a few KB once loaded, so a small part of repetitive markup can still expand to gigabytes. `maxElements` and `maxAttributes` bound that. Elements may also nest at most 10,000 levels deep; that limit is fixed and `limits` cannot change it.
 
 ```json
 { "id": 1, "method": "document.open", "params": { "filePath": "big.docx", "limits": { "maxPartSize": 268435456 } } }
@@ -1600,7 +1604,7 @@ main().catch(console.error);
 | `VALIDATION_ERROR` | Invalid input parameters or document structure |
 | `NOT_FOUND` | Referenced document ID does not exist in the session |
 | `IO_ERROR` | File read/write failure |
-| `LIMIT_EXCEEDED` | Input exceeds a resource limit, such as a `.docx` whose ZIP entries decompress past the reader's limits |
+| `LIMIT_EXCEEDED` | Input exceeds a resource limit, such as a `.docx` whose ZIP entries decompress past the reader's limits or whose XML has too many elements |
 | `INTERNAL_ERROR` | Unexpected internal error |
 | `METHOD_NOT_FOUND` | Unknown RPC method |
 | `PARSE_ERROR` | Malformed JSON in the request |

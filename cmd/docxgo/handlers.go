@@ -182,6 +182,8 @@ type openLimitsParams struct {
 	MaxPartSize    *int64 `json:"maxPartSize,omitempty"`
 	MaxTotalSize   *int64 `json:"maxTotalSize,omitempty"`
 	MaxPackageSize *int64 `json:"maxPackageSize,omitempty"`
+	MaxElements    *int   `json:"maxElements,omitempty"`
+	MaxAttributes  *int   `json:"maxAttributes,omitempty"`
 }
 
 func (l *openLimitsParams) options() []docx.OpenOption {
@@ -200,6 +202,12 @@ func (l *openLimitsParams) options() []docx.OpenOption {
 	}
 	if l.MaxPackageSize != nil {
 		opts = append(opts, docx.WithMaxPackageSize(*l.MaxPackageSize))
+	}
+	if l.MaxElements != nil {
+		opts = append(opts, docx.WithMaxElements(*l.MaxElements))
+	}
+	if l.MaxAttributes != nil {
+		opts = append(opts, docx.WithMaxAttributes(*l.MaxAttributes))
 	}
 	return opts
 }

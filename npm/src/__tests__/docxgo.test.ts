@@ -536,7 +536,13 @@ describe('DocumentBuilder', () => {
     );
     doc.reset();
 
-    const docId = await doc.openFromBuffer(buf, { maxPartSize: 0, maxTotalSize: 0 });
+    await assert.rejects(
+      () => doc.openFromBuffer(buf, { maxElements: 3 }),
+      (err: unknown) => err instanceof DocxgoError && err.code === 'LIMIT_EXCEEDED',
+    );
+    doc.reset();
+
+    const docId = await doc.openFromBuffer(buf, { maxPartSize: 0, maxTotalSize: 0, maxElements: 0 });
     assert.ok(docId);
     await doc.closeDocument();
     doc.reset();

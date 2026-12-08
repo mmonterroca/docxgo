@@ -20,7 +20,14 @@ const (
 	DefaultMaxPartSize    = reader.DefaultMaxPartSize    // decompressed bytes per part
 	DefaultMaxTotalSize   = reader.DefaultMaxTotalSize   // decompressed bytes, all parts
 	DefaultMaxPackageSize = reader.DefaultMaxPackageSize // compressed archive bytes
+	DefaultMaxElements    = reader.DefaultMaxElements    // XML elements, all parsed parts
+	DefaultMaxAttributes  = reader.DefaultMaxAttributes  // XML attributes, all parsed parts
 )
+
+// MaxXMLDepth caps how deeply XML elements may nest in a parsed part. It
+// guards against stack exhaustion and, unlike the other limits, cannot be
+// changed or removed.
+const MaxXMLDepth = reader.MaxXMLDepth
 
 // OpenOption configures how a document is opened.
 type OpenOption func(*openConfig)
@@ -63,8 +70,23 @@ func WithMaxPackageSize(n int64) OpenOption {
 	return func(c *openConfig) { c.limits.MaxPackageSize = n }
 }
 
-// WithoutOpenLimits removes every resource limit. Use it only for documents
-// from a trusted source.
+// WithMaxElements caps the number of XML elements parsed across the
+// document, styles, headers, footers and properties parts. In memory each
+// element costs far more than its markup, so this is what bounds a small,
+// highly compressible document. n <= 0 removes the limit.
+func WithMaxElements(n int) OpenOption {
+	return func(c *openConfig) { c.limits.MaxElements = n }
+}
+
+// WithMaxAttributes caps the number of XML attributes, namespace declarations
+// included, parsed across the same parts as WithMaxElements. n <= 0 removes
+// the limit.
+func WithMaxAttributes(n int) OpenOption {
+	return func(c *openConfig) { c.limits.MaxAttributes = n }
+}
+
+// WithoutOpenLimits removes every configurable resource limit; MaxXMLDepth
+// still applies. Use it only for documents from a trusted source.
 func WithoutOpenLimits() OpenOption {
 	return func(c *openConfig) { c.limits = reader.Limits{} }
 }

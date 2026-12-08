@@ -266,7 +266,7 @@ Available patch operations: `appendParagraph`, `appendTable`, `appendSection`, `
 
 `applyPatch` is **not atomic**: operations run in order and stop at the first failure. Operations already applied remain applied — there is no rollback. `ApplyPatchResult`'s `applied` count (and, on error, the error `data.applied` field) tells you how many operations succeeded before a failure.
 
-Opening enforces resource limits against crafted archives ("zip bombs"): 10,000 ZIP entries, 64 MiB per decompressed part, 512 MiB decompressed in total and 512 MiB of compressed file. A document over a limit fails with a `DocxgoError` whose `code` is `LIMIT_EXCEEDED`. Pass `limits` (`maxEntries`, `maxPartSize`, `maxTotalSize`, `maxPackageSize`, in bytes except `maxEntries`) to change them; a value of `0` or less removes that limit, so use it only for trusted documents:
+Opening enforces resource limits against crafted archives ("zip bombs"): 10,000 ZIP entries, 64 MiB per decompressed part, 512 MiB decompressed in total, 512 MiB of compressed file, 1,000,000 parsed XML elements and 4,000,000 parsed XML attributes. A document over a limit fails with a `DocxgoError` whose `code` is `LIMIT_EXCEEDED`. Pass `limits` (`maxEntries`, `maxPartSize`, `maxTotalSize`, `maxPackageSize`, `maxElements`, `maxAttributes`; sizes in bytes) to change them; a value of `0` or less removes that limit, so use it only for trusted documents:
 
 ```ts
 await doc.openFromBuffer(buf, { maxPartSize: 256 * 1024 * 1024 });

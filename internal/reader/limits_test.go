@@ -225,3 +225,74 @@ func TestReadBudget(t *testing.T) {
 		t.Fatalf("unlimited next() = %d, want -1", got)
 	}
 }
+
+// fourElementDocument has 4 elements and 2 attributes (namespace
+// declarations count as attributes).
+const fourElementDocument = `<w:document xmlns:w="urn:w"><w:body xmlns:x="urn:x"><w:p/><w:p/></w:body></w:document>`
+
+func parseWithLimits(t *testing.T, pkg *Package, limits Limits) error {
+	t.Helper()
+	_, err := ParsePackageWithLimits(pkg, limits)
+	return err
+}
+
+func TestParsePackage_MaxElements(t *testing.T) {
+	pkg := &Package{MainDocument: []byte(fourElementDocument)}
+
+	if err := parseWithLimits(t, pkg, Limits{MaxElements: 4}); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+	err := parseWithLimits(t, pkg, Limits{MaxElements: 3})
+	if !isLimitExceeded(err) {
+		t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
+	}
+	if err := parseWithLimits(t, pkg, Limits{}); err != nil {
+		t.Fatalf("zero disables: %v", err)
+	}
+}
+
+func TestParsePackage_MaxElementsSpansParts(t *testing.T) {
+	pkg := &Package{
+		MainDocument: []byte(fourElementDocument),
+		Headers:      map[string][]byte{"word/header1.xml": []byte(`<w:hdr xmlns:w="urn:w"><w:p/></w:hdr>`)},
+	}
+
+	if err := parseWithLimits(t, pkg, Limits{MaxElements: 6}); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+	if err := parseWithLimits(t, pkg, Limits{MaxElements: 5}); !isLimitExceeded(err) {
+		t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestParsePackage_MaxAttributes(t *testing.T) {
+	pkg := &Package{MainDocument: []byte(fourElementDocument)}
+
+	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: 2}); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: 1}); !isLimitExceeded(err) {
+		t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestParsePackage_MaxXMLDepth(t *testing.T) {
+	nested := func(depth int) []byte {
+		return []byte(strings.Repeat("<a>", depth) + strings.Repeat("</a>", depth))
+	}
+
+	if err := parseWithLimits(t, &Package{MainDocument: nested(MaxXMLDepth)}, Limits{}); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+	// The depth limit holds even with every configurable limit removed.
+	err := parseWithLimits(t, &Package{MainDocument: nested(MaxXMLDepth + 1)}, Limits{})
+	if !isLimitExceeded(err) {
+		t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestDefaultLimits_ParseLimits(t *testing.T) {
+	if got := DefaultLimits(); got.MaxElements != DefaultMaxElements || got.MaxAttributes != DefaultMaxAttributes {
+		t.Fatalf("DefaultLimits() = %+v", got)
+	}
+}

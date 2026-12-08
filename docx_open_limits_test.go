@@ -132,7 +132,13 @@ func TestOpenOptionsAdjustLimits(t *testing.T) {
 			if _, err := open(t, data, WithMaxPackageSize(int64(len(data))-1)); !isLimitExceeded(err) {
 				t.Fatalf("WithMaxPackageSize: err = %v, want LIMIT_EXCEEDED", err)
 			}
-			if _, err := open(t, data, WithMaxPartSize(32<<10), WithoutOpenLimits()); err != nil {
+			if _, err := open(t, data, WithMaxElements(3)); !isLimitExceeded(err) {
+				t.Fatalf("WithMaxElements: err = %v, want LIMIT_EXCEEDED", err)
+			}
+			if _, err := open(t, data, WithMaxAttributes(1)); !isLimitExceeded(err) {
+				t.Fatalf("WithMaxAttributes: err = %v, want LIMIT_EXCEEDED", err)
+			}
+			if _, err := open(t, data, WithMaxPartSize(32<<10), WithMaxElements(3), WithoutOpenLimits()); err != nil {
 				t.Fatalf("WithoutOpenLimits: %v", err)
 			}
 		})

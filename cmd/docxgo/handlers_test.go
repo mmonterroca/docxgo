@@ -449,6 +449,8 @@ func TestHandleOpen_LimitsParam(t *testing.T) {
 		"maxPartSize":    {"maxPartSize": 5},
 		"maxTotalSize":   {"maxTotalSize": 5},
 		"maxPackageSize": {"maxPackageSize": 5},
+		"maxElements":    {"maxElements": 3},
+		"maxAttributes":  {"maxAttributes": 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp := s.dispatch(makeRequest(12, "document.open", map[string]interface{}{

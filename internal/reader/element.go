@@ -32,8 +32,9 @@ func (e *Element) addChild(child *Element) {
 	e.Children = append(e.Children, child)
 }
 
-// parseXMLTree parses the provided XML bytes into an Element tree.
-func parseXMLTree(data []byte) (*Element, error) {
+// parseXMLTree parses the provided XML bytes into an Element tree, charging
+// each element to budget.
+func parseXMLTree(data []byte, budget *elementBudget) (*Element, error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	for {
 		startOffset := int(dec.InputOffset())
@@ -42,7 +43,7 @@ func parseXMLTree(data []byte) (*Element, error) {
 			return nil, err
 		}
 		if start, ok := tok.(xml.StartElement); ok {
-			return parseElement(dec, start, startOffset, false)
+			return parseElement(dec, start, startOffset, false, budget, 1)
 		}
 	}
 }
@@ -51,8 +52,12 @@ func parseXMLTree(data []byte) (*Element, error) {
 const xmlNamespace = "http://www.w3.org/XML/1998/namespace"
 
 // parseElement parses start and its content. preserve reports whether
-// xml:space="preserve" is inherited from the ancestors of start.
-func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, preserve bool) (*Element, error) {
+// xml:space="preserve" is inherited from the ancestors of start, and depth is
+// the nesting level of start (1 for the root).
+func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, preserve bool, budget *elementBudget, depth int) (*Element, error) {
+	if err := budget.add(depth, len(start.Attr)); err != nil {
+		return nil, err
+	}
 	elem := &Element{
 		Name:               start.Name,
 		Attr:               append([]xml.Attr(nil), start.Attr...),
@@ -78,7 +83,7 @@ func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, pre
 
 		switch t := tok.(type) {
 		case xml.StartElement:
-			child, err := parseElement(dec, t, tokenStart, preserve)
+			child, err := parseElement(dec, t, tokenStart, preserve, budget, depth+1)
 			if err != nil {
 				return nil, err
 			}

@@ -8,6 +8,7 @@ package reader
 
 import (
 	"encoding/xml"
+	stderrors "errors"
 	stdpath "path"
 
 	xmlstructs "github.com/mmonterroca/docxgo/v2/internal/xml"
@@ -48,8 +49,16 @@ type ParsedPackage struct {
 	WebSettings []byte
 }
 
-// ParsePackage converts the raw byte-oriented Package into typed OOXML structures.
+// ParsePackage converts the raw byte-oriented Package into typed OOXML
+// structures, enforcing DefaultLimits.
 func ParsePackage(pkg *Package) (*ParsedPackage, error) {
+	return ParsePackageWithLimits(pkg, DefaultLimits())
+}
+
+// ParsePackageWithLimits is ParsePackage with caller-supplied limits. Only
+// MaxElements and MaxAttributes apply here; the size limits apply when the
+// package is loaded.
+func ParsePackageWithLimits(pkg *Package, limits Limits) (*ParsedPackage, error) {
 	if pkg == nil {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opParsePackage, "package cannot be nil")
 	}
@@ -70,7 +79,9 @@ func ParsePackage(pkg *Package) (*ParsedPackage, error) {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opParsePackage, "%s missing", constants.PathDocument)
 	}
 
-	docTree, err := parseXMLTree(pkg.MainDocument)
+	budget := newElementBudget(limits)
+
+	docTree, err := parseXMLTree(pkg.MainDocument, budget)
 	if err != nil {
 		return nil, xmlPartError(constants.PathDocument, err)
 	}
@@ -93,7 +104,7 @@ func ParsePackage(pkg *Package) (*ParsedPackage, error) {
 	}
 
 	if len(pkg.Styles) > 0 {
-		stylesTree, err := parseXMLTree(pkg.Styles)
+		stylesTree, err := parseXMLTree(pkg.Styles, budget)
 		if err != nil {
 			return nil, xmlPartError(constants.PathStyles, err)
 		}
@@ -101,7 +112,7 @@ func ParsePackage(pkg *Package) (*ParsedPackage, error) {
 	}
 
 	if len(pkg.CoreProperties) > 0 {
-		coreTree, err := parseXMLTree(pkg.CoreProperties)
+		coreTree, err := parseXMLTree(pkg.CoreProperties, budget)
 		if err != nil {
 			return nil, xmlPartError(constants.PathCoreProps, err)
 		}
@@ -109,7 +120,7 @@ func ParsePackage(pkg *Package) (*ParsedPackage, error) {
 	}
 
 	if len(pkg.AppProperties) > 0 {
-		appTree, err := parseXMLTree(pkg.AppProperties)
+		appTree, err := parseXMLTree(pkg.AppProperties, budget)
 		if err != nil {
 			return nil, xmlPartError(constants.PathAppProps, err)
 		}
@@ -120,7 +131,7 @@ func ParsePackage(pkg *Package) (*ParsedPackage, error) {
 		if len(data) == 0 {
 			continue
 		}
-		tree, err := parseXMLTree(data)
+		tree, err := parseXMLTree(data, budget)
 		if err != nil {
 			return nil, xmlPartError(name, err)
 		}
@@ -131,7 +142,7 @@ func ParsePackage(pkg *Package) (*ParsedPackage, error) {
 		if len(data) == 0 {
 			continue
 		}
-		tree, err := parseXMLTree(data)
+		tree, err := parseXMLTree(data, budget)
 		if err != nil {
 			return nil, xmlPartError(name, err)
 		}
@@ -200,8 +211,12 @@ func xmlPartError(part string, err error) error {
 	if err == nil {
 		return nil
 	}
+	code := errors.ErrCodeXML
+	if stderrors.Is(err, &errors.DocxError{Code: errors.ErrCodeLimitExceeded}) {
+		code = errors.ErrCodeLimitExceeded
+	}
 	return &errors.DocxError{
-		Code:    errors.ErrCodeXML,
+		Code:    code,
 		Op:      opParsePackage,
 		Err:     err,
 		Context: map[string]interface{}{"part": part},
