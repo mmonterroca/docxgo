@@ -21,6 +21,9 @@ const (
 	ErrCodeXML          = "XML_ERROR"
 	ErrCodeInternal     = "INTERNAL_ERROR"
 	ErrCodeUnsupported  = "UNSUPPORTED"
+	// ErrCodeLimitExceeded reports input rejected for exceeding a resource
+	// limit, such as the decompressed size of a DOCX archive.
+	ErrCodeLimitExceeded = "LIMIT_EXCEEDED"
 )
 
 // DocxError represents a structured error in docxgo v2.

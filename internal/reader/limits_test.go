@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024-2026 Misael Monterroca
+//
+// See LICENSE for the full copyright notice, including predecessor authors,
+// and CREDITS.md for the project genealogy.
+
+package reader
+
+import (
+	"archive/zip"
+	"bytes"
+	"compress/flate"
+	stderrors "errors"
+	"hash/crc32"
+	"strings"
+	"testing"
+
+	"github.com/mmonterroca/docxgo/v2/pkg/errors"
+)
+
+const minimalContentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+	`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+	`<Default Extension="xml" ContentType="application/xml"/></Types>`
+
+// minimalParts returns the parts loadFromZip needs, plus extra.
+func minimalParts(extra map[string]string) map[string]string {
+	parts := map[string]string{
+		"[Content_Types].xml": minimalContentTypes,
+		"word/document.xml":   `<w:document/>`,
+	}
+	for name, content := range extra {
+		parts[name] = content
+	}
+	return parts
+}
+
+func isLimitExceeded(err error) bool {
+	return stderrors.Is(err, &errors.DocxError{Code: errors.ErrCodeLimitExceeded})
+}
+
+func zipEntry(t *testing.T, name string, content []byte) *zip.File {
+	t.Helper()
+	data := buildRawZipPackage(t, map[string]string{name: string(content)})
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("zip.NewReader: %v", err)
+	}
+	return zr.File[0]
+}
+
+func TestLimits_DefaultsAcceptOrdinaryPackage(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(map[string]string{
+		"word/media/image1.bin": strings.Repeat("x", 4096),
+	}))
+	pkg, err := LoadPackageFromBytes(data)
+	if err != nil {
+		t.Fatalf("LoadPackageFromBytes: %v", err)
+	}
+	if got := len(pkg.RawParts["word/media/image1.bin"]); got != 4096 {
+		t.Fatalf("media part = %d bytes, want 4096", got)
+	}
+}
+
+func TestLimits_PartSize(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(map[string]string{
+		"word/media/bomb.bin": strings.Repeat("\x00", 4096),
+	}))
+	_, err := LoadPackageFromBytesWithLimits(data, Limits{MaxPartSize: 1024})
+	if !isLimitExceeded(err) {
+		t.Fatalf("err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestLimits_TotalSize(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(map[string]string{
+		"word/media/a.bin": strings.Repeat("\x00", 600),
+		"word/media/b.bin": strings.Repeat("\x00", 600),
+		"word/media/c.bin": strings.Repeat("\x00", 600),
+	}))
+	_, err := LoadPackageFromBytesWithLimits(data, Limits{MaxPartSize: 1024, MaxTotalSize: 1500})
+	if !isLimitExceeded(err) {
+		t.Fatalf("err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestLimits_Entries(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(map[string]string{
+		"a.xml": "a", "b.xml": "b", "c.xml": "c",
+	}))
+	_, err := LoadPackageFromBytesWithLimits(data, Limits{MaxEntries: 3})
+	if !isLimitExceeded(err) {
+		t.Fatalf("err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestLimits_PackageSize(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(nil))
+	limits := Limits{MaxPackageSize: int64(len(data)) - 1}
+
+	if _, err := LoadPackageFromBytesWithLimits(data, limits); !isLimitExceeded(err) {
+		t.Fatalf("bytes: err = %v, want LIMIT_EXCEEDED", err)
+	}
+	if _, err := LoadPackageFromStreamWithLimits(bytes.NewReader(data), limits); !isLimitExceeded(err) {
+		t.Fatalf("stream: err = %v, want LIMIT_EXCEEDED", err)
+	}
+}
+
+func TestLimits_ZeroDisables(t *testing.T) {
+	data := buildRawZipPackage(t, minimalParts(map[string]string{
+		"word/media/big.bin": strings.Repeat("\x00", 4096),
+	}))
+	if _, err := LoadPackageFromStreamWithLimits(bytes.NewReader(data), Limits{}); err != nil {
+		t.Fatalf("LoadPackageFromStreamWithLimits(Limits{}): %v", err)
+	}
+}
+
+// A part whose header understates its size must not get past the limits:
+// the bytes actually read are what count.
+func TestLimits_ForgedDeclaredSize(t *testing.T) {
+	content := bytes.Repeat([]byte{0}, 64<<10)
+
+	var compressed bytes.Buffer
+	fw, err := flate.NewWriter(&compressed, flate.BestCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err := fw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range minimalParts(nil) {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := zw.CreateRaw(&zip.FileHeader{
+		Name:               "word/media/bomb.bin",
+		Method:             zip.Deflate,
+		CRC32:              crc32.ChecksumIEEE(content),
+		CompressedSize64:   uint64(compressed.Len()),
+		UncompressedSize64: 16,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(compressed.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	pkg, err := LoadPackageFromBytesWithLimits(buf.Bytes(), Limits{MaxPartSize: 1024})
+	if err == nil {
+		t.Fatalf("forged entry loaded as %d bytes", len(pkg.RawParts["word/media/bomb.bin"]))
+	}
+}
+
+func TestReadZipFile_StopsAfterLimit(t *testing.T) {
+	file := zipEntry(t, "bomb.bin", bytes.Repeat([]byte{0}, 4096))
+
+	data, err := readZipFile(file, 100)
+	if err != nil {
+		t.Fatalf("readZipFile: %v", err)
+	}
+	if len(data) != 101 {
+		t.Fatalf("read %d bytes, want 101 (limit+1)", len(data))
+	}
+
+	full, err := readZipFile(file, -1)
+	if err != nil {
+		t.Fatalf("readZipFile(-1): %v", err)
+	}
+	if len(full) != 4096 {
+		t.Fatalf("read %d bytes, want 4096", len(full))
+	}
+}
+
+func TestReadBudget(t *testing.T) {
+	b := readBudget{limits: Limits{MaxPartSize: 100, MaxTotalSize: 250}}
+
+	if got := b.next(); got != 100 {
+		t.Fatalf("next() = %d, want 100", got)
+	}
+	if err := b.consume("a", 100); err != nil {
+		t.Fatalf("consume(a): %v", err)
+	}
+	if err := b.consume("b", 100); err != nil {
+		t.Fatalf("consume(b): %v", err)
+	}
+	if got := b.next(); got != 50 {
+		t.Fatalf("next() = %d, want remaining 50", got)
+	}
+	if err := b.consume("c", 51); !isLimitExceeded(err) {
+		t.Fatalf("consume over total: err = %v, want LIMIT_EXCEEDED", err)
+	}
+
+	part := readBudget{limits: Limits{MaxPartSize: 100}}
+	if err := part.consume("d", 101); !isLimitExceeded(err) {
+		t.Fatalf("consume over part: err = %v, want LIMIT_EXCEEDED", err)
+	}
+
+	if got := (&readBudget{}).next(); got != -1 {
+		t.Fatalf("unlimited next() = %d, want -1", got)
+	}
+}

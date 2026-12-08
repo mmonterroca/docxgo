@@ -4,6 +4,10 @@
 
 - **`paragraph.remove` and `table.remove` CLI/RPC methods** expose `Document.RemoveBlock` through the JSON-RPC protocol and the Node.js wrapper. `paragraph.remove` addresses the same index `paragraph.list` reports, and `table.remove` the same index `table.list` reports — each maps internally to the paragraph's or table's position in the document's block list before removing it, so a document opened from a file keeps the rest of `word/document.xml` byte-for-byte. Indices shift after each removal, same as `Blocks()` itself. `system.capabilities` reports `removeBlock: true` for feature detection.
 
+### Security
+
+- **Opening a document now bounds decompression** ([GHSA-vcgx-h3f5-vvxg](https://github.com/mmonterroca/docxgo/security/advisories/GHSA-vcgx-h3f5-vvxg)). `OpenDocument`, `OpenDocumentFromBytes`, `OpenDocumentFromReader` and the CLI's `document.open` used to inflate every ZIP entry into memory with no limit, so a small crafted `.docx` (a "zip bomb") could exhaust memory and kill the process. Loading now fails with the new `LIMIT_EXCEEDED` error code when an archive has more than 10,000 entries, a part decompresses to more than 64 MiB, all parts together exceed 512 MiB, or the compressed archive exceeds 512 MiB. Limits are checked against the sizes the archive declares before anything is decompressed, and again against the bytes actually read, so a forged header cannot get around them. Reported by [@Kn0vv5un](https://github.com/Kn0vv5un).
+
 ---
 
 ## v2.16.0 - 2026-11-03
