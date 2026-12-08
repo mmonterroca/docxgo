@@ -382,6 +382,8 @@ Opens an existing .docx document and stores it in the session.
 { "documentId": "doc-2" }
 ```
 
+Fails with `LIMIT_EXCEEDED` when the archive has more than 10,000 entries, a part decompresses to more than 64 MiB, all parts together exceed 512 MiB, or the compressed archive exceeds 512 MiB. These are the Go library's defaults and cannot be changed through the CLI.
+
 ---
 
 ### document.save
@@ -1583,6 +1585,7 @@ main().catch(console.error);
 | `VALIDATION_ERROR` | Invalid input parameters or document structure |
 | `NOT_FOUND` | Referenced document ID does not exist in the session |
 | `IO_ERROR` | File read/write failure |
+| `LIMIT_EXCEEDED` | Input exceeds a resource limit, such as a `.docx` whose ZIP entries decompress past the reader's limits |
 | `INTERNAL_ERROR` | Unexpected internal error |
 | `METHOD_NOT_FOUND` | Unknown RPC method |
 | `PARSE_ERROR` | Malformed JSON in the request |

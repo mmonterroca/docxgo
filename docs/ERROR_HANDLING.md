@@ -72,6 +72,7 @@ const (
     ErrCodeXML          = "XML_ERROR"
     ErrCodeInternal     = "INTERNAL_ERROR"
     ErrCodeUnsupported  = "UNSUPPORTED"
+    ErrCodeLimitExceeded = "LIMIT_EXCEEDED"
 )
 ```
 

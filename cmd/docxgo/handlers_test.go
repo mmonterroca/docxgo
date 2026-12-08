@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	docx "github.com/mmonterroca/docxgo/v2"
 	"github.com/mmonterroca/docxgo/v2/domain"
 )
 
@@ -387,6 +388,47 @@ func TestHandleOpen_NonexistentFile(t *testing.T) {
 	}))
 	if resp.Error == nil {
 		t.Fatal("expected error for nonexistent file")
+	}
+}
+
+func TestHandleOpen_ZipBombReportsLimitExceeded(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range map[string]string{
+		"[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"word/document.xml":   `<w:document/>`,
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := zw.Create("word/media/bomb.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeros := make([]byte, 1<<20)
+	for written := 0; written <= docx.DefaultMaxPartSize; written += len(zeros) {
+		if _, err := w.Write(zeros); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newServer()
+	resp := s.dispatch(makeRequest(10, "document.open", map[string]interface{}{
+		"base64": base64.StdEncoding.EncodeToString(buf.Bytes()),
+	}))
+	if resp.Error == nil {
+		t.Fatal("expected error for zip bomb")
+	}
+	if resp.Error.Code != "LIMIT_EXCEEDED" {
+		t.Fatalf("error code = %q, want LIMIT_EXCEEDED", resp.Error.Code)
 	}
 }
 

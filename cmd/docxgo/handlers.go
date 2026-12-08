@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -632,7 +633,11 @@ func (s *server) handleOpen(req *Request) Response {
 	}
 
 	if err != nil {
-		return errorResponse(req.ID, errors.ErrCodeIO, err.Error(), op)
+		code := errors.ErrCodeIO
+		if stderrors.Is(err, &errors.DocxError{Code: errors.ErrCodeLimitExceeded}) {
+			code = errors.ErrCodeLimitExceeded
+		}
+		return errorResponse(req.ID, code, err.Error(), op)
 	}
 
 	docID := s.storeDoc(doc)

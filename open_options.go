@@ -11,7 +11,10 @@ import "github.com/mmonterroca/docxgo/v2/internal/reader"
 // Default resource limits applied by OpenDocument, OpenDocumentFromBytes and
 // OpenDocumentFromReader. They bound the memory a crafted archive (a "zip
 // bomb") can make the reader allocate. A document that exceeds one fails to
-// open with error code errors.ErrCodeLimitExceeded.
+// open with an error that wraps one coded errors.ErrCodeLimitExceeded; the
+// outermost wrapper has a different code, so detect it with:
+//
+//	stderrors.Is(err, &errors.DocxError{Code: errors.ErrCodeLimitExceeded})
 const (
 	DefaultMaxEntries     = reader.DefaultMaxEntries     // ZIP entries
 	DefaultMaxPartSize    = reader.DefaultMaxPartSize    // decompressed bytes per part
