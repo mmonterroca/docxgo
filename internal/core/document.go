@@ -331,6 +331,24 @@ func (d *document) Blocks() []domain.Block {
 	return blocks
 }
 
+// BlockCount returns len(Blocks()) without copying the block list.
+func (d *document) BlockCount() int {
+	return len(d.blocks)
+}
+
+// BlocksFrom returns a copy of Blocks()[start:]. Reconstruction reads the
+// blocks each body element adds through it, since copying the whole list per
+// element made opening a document quadratic in its block count.
+func (d *document) BlocksFrom(start int) []domain.Block {
+	if start < 0 {
+		start = 0
+	}
+	if start >= len(d.blocks) {
+		return nil
+	}
+	return append([]domain.Block(nil), d.blocks[start:]...)
+}
+
 // RemoveBlock removes the top-level paragraph or table at index in Blocks().
 //
 // Removal is only a matter of dropping the block from d.blocks
