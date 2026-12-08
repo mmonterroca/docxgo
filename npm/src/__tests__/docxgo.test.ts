@@ -526,6 +526,22 @@ describe('DocumentBuilder', () => {
     doc.reset();
   });
 
+  it('applies open limits', async () => {
+    const buf = await doc.addParagraph('Limited').toBuffer();
+    doc.reset();
+
+    await assert.rejects(
+      () => doc.openFromBuffer(buf, { maxPartSize: 5 }),
+      (err: unknown) => err instanceof DocxgoError && err.code === 'LIMIT_EXCEEDED',
+    );
+    doc.reset();
+
+    const docId = await doc.openFromBuffer(buf, { maxPartSize: 0, maxTotalSize: 0 });
+    assert.ok(docId);
+    await doc.closeDocument();
+    doc.reset();
+  });
+
   it('validates a document', async () => {
     const result = await doc
       .addParagraph('Valid doc')

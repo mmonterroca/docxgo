@@ -18,6 +18,7 @@ import type {
   FileResult,
   SaveResult,
   OpenResult,
+  OpenLimits,
   InspectResult,
   ValidateResult,
   OkResult,
@@ -305,10 +306,11 @@ export class DocumentBuilder {
    * Open an existing document from a file path.
    *
    * @param filePath Path to the .docx file.
+   * @param limits Optional overrides for the binary's resource limits.
    * @returns The document ID for subsequent operations.
    */
-  async open(filePath: string): Promise<string> {
-    const result = await this.rpc.call<OpenResult>('document.open', { filePath });
+  async open(filePath: string, limits?: OpenLimits): Promise<string> {
+    const result = await this.rpc.call<OpenResult>('document.open', { filePath, limits });
     this.documentId = result.documentId;
     return this.documentId;
   }
@@ -317,10 +319,11 @@ export class DocumentBuilder {
    * Open an existing document from a base64-encoded buffer.
    *
    * @param base64 Base64-encoded .docx bytes.
+   * @param limits Optional overrides for the binary's resource limits.
    * @returns The document ID for subsequent operations.
    */
-  async openFromBase64(base64: string): Promise<string> {
-    const result = await this.rpc.call<OpenResult>('document.open', { base64 });
+  async openFromBase64(base64: string, limits?: OpenLimits): Promise<string> {
+    const result = await this.rpc.call<OpenResult>('document.open', { base64, limits });
     this.documentId = result.documentId;
     return this.documentId;
   }
@@ -329,10 +332,11 @@ export class DocumentBuilder {
    * Open an existing document from a Buffer.
    *
    * @param buffer The .docx file as a Buffer.
+   * @param limits Optional overrides for the binary's resource limits.
    * @returns The document ID for subsequent operations.
    */
-  async openFromBuffer(buffer: Buffer): Promise<string> {
-    return this.openFromBase64(buffer.toString('base64'));
+  async openFromBuffer(buffer: Buffer, limits?: OpenLimits): Promise<string> {
+    return this.openFromBase64(buffer.toString('base64'), limits);
   }
 
   /**

@@ -231,6 +231,7 @@ Returns a map of supported features for the current binary.
   "replaceText": true,
   "cellEdit": true,
   "removeBlock": true,
+  "openLimits": true,
   "streaming": false,
   "partialUpdate": false
 }
@@ -375,6 +376,7 @@ Opens an existing .docx document and stores it in the session.
 |-------|------|----------|-------------|
 | `filePath` | String | One of | Path to a .docx file on disk |
 | `base64` | String | One of | Base64-encoded .docx bytes |
+| `limits` | Object | No | Overrides for the resource limits below |
 
 **Success result:**
 
@@ -382,7 +384,20 @@ Opens an existing .docx document and stores it in the session.
 { "documentId": "doc-2" }
 ```
 
-Fails with `LIMIT_EXCEEDED` when the archive has more than 10,000 entries, a part decompresses to more than 64 MiB, all parts together exceed 512 MiB, or the compressed archive exceeds 512 MiB. These are the Go library's defaults and cannot be changed through the CLI.
+Opening fails with `LIMIT_EXCEEDED` when the archive breaks a resource limit. These guard against crafted archives ("zip bombs"). `limits` can override each one; an omitted field keeps its default and a value of `0` or less removes that limit, which should only be done for trusted documents.
+
+| `limits` field | Default | Bounds |
+|----------------|---------|--------|
+| `maxEntries` | 10,000 | ZIP entries in the archive |
+| `maxPartSize` | 67108864 (64 MiB) | Decompressed bytes of a single part |
+| `maxTotalSize` | 536870912 (512 MiB) | Decompressed bytes of all parts combined |
+| `maxPackageSize` | 536870912 (512 MiB) | Bytes of the compressed .docx |
+
+```json
+{ "id": 1, "method": "document.open", "params": { "filePath": "big.docx", "limits": { "maxPartSize": 268435456 } } }
+```
+
+`system.capabilities` reports `openLimits: true` on binaries that accept `limits`; older binaries ignore the field and apply no limits at all.
 
 ---
 

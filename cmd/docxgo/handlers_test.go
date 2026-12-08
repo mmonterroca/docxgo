@@ -432,6 +432,52 @@ func TestHandleOpen_ZipBombReportsLimitExceeded(t *testing.T) {
 	}
 }
 
+func TestHandleOpen_LimitsParam(t *testing.T) {
+	var buf bytes.Buffer
+	if _, err := docx.NewDocument().WriteTo(&buf); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	data := base64.StdEncoding.EncodeToString(buf.Bytes())
+
+	s := newServer()
+	if resp := s.dispatch(makeRequest(11, "document.open", map[string]interface{}{"base64": data})); resp.Error != nil {
+		t.Fatalf("open without limits: %v", resp.Error.Message)
+	}
+
+	for name, limits := range map[string]map[string]interface{}{
+		"maxEntries":     {"maxEntries": 1},
+		"maxPartSize":    {"maxPartSize": 5},
+		"maxTotalSize":   {"maxTotalSize": 5},
+		"maxPackageSize": {"maxPackageSize": 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := s.dispatch(makeRequest(12, "document.open", map[string]interface{}{
+				"base64": data,
+				"limits": limits,
+			}))
+			if resp.Error == nil || resp.Error.Code != "LIMIT_EXCEEDED" {
+				t.Fatalf("resp.Error = %+v, want LIMIT_EXCEEDED", resp.Error)
+			}
+		})
+	}
+
+	resp := s.dispatch(makeRequest(13, "document.open", map[string]interface{}{
+		"base64": data,
+		"limits": map[string]interface{}{"maxPartSize": 5, "maxTotalSize": 0, "maxEntries": -1},
+	}))
+	if resp.Error == nil || resp.Error.Code != "LIMIT_EXCEEDED" {
+		t.Fatalf("partial override: resp.Error = %+v, want LIMIT_EXCEEDED from maxPartSize", resp.Error)
+	}
+
+	resp = s.dispatch(makeRequest(14, "document.open", map[string]interface{}{
+		"base64": data,
+		"limits": map[string]interface{}{"maxPartSize": 0, "maxTotalSize": 0},
+	}))
+	if resp.Error != nil {
+		t.Fatalf("limits removed: %v", resp.Error.Message)
+	}
+}
+
 func TestHandleSave_NotFound(t *testing.T) {
 	s := newServer()
 	resp := s.dispatch(makeRequest(9, "document.save", map[string]interface{}{
@@ -3016,6 +3062,9 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	}
 	if !result["removeBlock"] {
 		t.Error("expected removeBlock capability to be true")
+	}
+	if !result["openLimits"] {
+		t.Error("expected openLimits capability to be true")
 	}
 }
 

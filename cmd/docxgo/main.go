@@ -90,6 +90,7 @@ func capabilitiesMap() map[string]bool {
 		"replaceText":   true,
 		"cellEdit":      true,
 		"removeBlock":   true,
+		"openLimits":    true,
 		"streaming":     false,
 		"partialUpdate": false,
 	}

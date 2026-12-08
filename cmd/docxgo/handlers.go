@@ -170,8 +170,38 @@ type docOptions struct {
 
 // openParams are the parameters for document.open.
 type openParams struct {
-	FilePath string `json:"filePath,omitempty"`
-	Base64   string `json:"base64,omitempty"`
+	FilePath string            `json:"filePath,omitempty"`
+	Base64   string            `json:"base64,omitempty"`
+	Limits   *openLimitsParams `json:"limits,omitempty"`
+}
+
+// openLimitsParams overrides the reader's resource limits for document.open.
+// An omitted field keeps its default; a value <= 0 removes that limit.
+type openLimitsParams struct {
+	MaxEntries     *int   `json:"maxEntries,omitempty"`
+	MaxPartSize    *int64 `json:"maxPartSize,omitempty"`
+	MaxTotalSize   *int64 `json:"maxTotalSize,omitempty"`
+	MaxPackageSize *int64 `json:"maxPackageSize,omitempty"`
+}
+
+func (l *openLimitsParams) options() []docx.OpenOption {
+	if l == nil {
+		return nil
+	}
+	var opts []docx.OpenOption
+	if l.MaxEntries != nil {
+		opts = append(opts, docx.WithMaxEntries(*l.MaxEntries))
+	}
+	if l.MaxPartSize != nil {
+		opts = append(opts, docx.WithMaxPartSize(*l.MaxPartSize))
+	}
+	if l.MaxTotalSize != nil {
+		opts = append(opts, docx.WithMaxTotalSize(*l.MaxTotalSize))
+	}
+	if l.MaxPackageSize != nil {
+		opts = append(opts, docx.WithMaxPackageSize(*l.MaxPackageSize))
+	}
+	return opts
 }
 
 // saveParams are the parameters for document.save.
@@ -618,16 +648,17 @@ func (s *server) handleOpen(req *Request) Response {
 
 	var doc domain.Document
 	var err error
+	openOpts := params.Limits.options()
 
 	switch {
 	case params.FilePath != "":
-		doc, err = docx.OpenDocument(params.FilePath)
+		doc, err = docx.OpenDocument(params.FilePath, openOpts...)
 	case params.Base64 != "":
 		data, decErr := base64.StdEncoding.DecodeString(params.Base64)
 		if decErr != nil {
 			return errorResponse(req.ID, errors.ErrCodeValidation, "invalid base64: "+decErr.Error(), op)
 		}
-		doc, err = docx.OpenDocumentFromBytes(data)
+		doc, err = docx.OpenDocumentFromBytes(data, openOpts...)
 	default:
 		return errorResponse(req.ID, errors.ErrCodeValidation, "filePath or base64 is required", op)
 	}
