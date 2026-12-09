@@ -79,8 +79,9 @@ func WithMaxElements(n int) OpenOption {
 }
 
 // WithMaxAttributes caps the number of XML attributes, namespace declarations
-// included, parsed across the same parts as WithMaxElements. n <= 0 removes
-// the limit.
+// included, parsed across the same parts as WithMaxElements. An element that
+// declares a namespace also counts every declaration in its scope, since
+// saving an edited document copies them for it. n <= 0 removes the limit.
 func WithMaxAttributes(n int) OpenOption {
 	return func(c *openConfig) { c.limits.MaxAttributes = n }
 }

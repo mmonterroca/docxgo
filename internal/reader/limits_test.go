@@ -226,8 +226,9 @@ func TestReadBudget(t *testing.T) {
 	}
 }
 
-// fourElementDocument has 4 elements and 2 attributes (namespace
-// declarations count as attributes).
+// fourElementDocument has 4 elements and 2 attributes, both namespace
+// declarations. Each declaring element is also charged the declarations in
+// its scope (1 for the root, 2 for the body), so it costs 5 attributes.
 const fourElementDocument = `<w:document xmlns:w="urn:w"><w:body xmlns:x="urn:x"><w:p/><w:p/></w:body></w:document>`
 
 func parseWithLimits(t *testing.T, pkg *Package, limits Limits) error {
@@ -268,10 +269,10 @@ func TestParsePackage_MaxElementsSpansParts(t *testing.T) {
 func TestParsePackage_MaxAttributes(t *testing.T) {
 	pkg := &Package{MainDocument: []byte(fourElementDocument)}
 
-	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: 2}); err != nil {
+	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: 5}); err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
-	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: 1}); !isLimitExceeded(err) {
+	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: 4}); !isLimitExceeded(err) {
 		t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
 	}
 }
@@ -324,5 +325,21 @@ func TestParsePackage_MaxElementsCountsRelationships(t *testing.T) {
 				t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
 			}
 		})
+	}
+}
+
+// Children that redeclare a prefix under a root with many declarations are
+// charged the whole scope each, so they cannot multiply it for free.
+func TestParsePackage_MaxAttributesChargesDeclarationScope(t *testing.T) {
+	root := `<w:document xmlns:w="urn:w" xmlns:a="urn:a" xmlns:b="urn:b"><w:body>`
+	pkg := &Package{MainDocument: []byte(root + strings.Repeat(`<w:p xmlns:q="urn:q"/>`, 10) + `</w:body></w:document>`)}
+
+	// Root: 3 attributes + scope 3. Each paragraph: 1 attribute + scope 4.
+	const want = 3 + 3 + 10*(1+4)
+	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: want}); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+	if err := parseWithLimits(t, pkg, Limits{MaxAttributes: want - 1}); !isLimitExceeded(err) {
+		t.Fatalf("over the limit: err = %v, want LIMIT_EXCEEDED", err)
 	}
 }

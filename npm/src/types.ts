@@ -258,7 +258,7 @@ export interface OpenLimits {
   maxPackageSize?: number;
   /** Max XML elements parsed across the document, styles, headers, footers, properties and relationships. Default 1,000,000. */
   maxElements?: number;
-  /** Max XML attributes (namespace declarations included) parsed across the same parts. Default 4,000,000. */
+  /** Max XML attributes (namespace declarations included; an element that declares a namespace also counts every declaration in scope) parsed across the same parts. Default 4,000,000. */
   maxAttributes?: number;
 }
 

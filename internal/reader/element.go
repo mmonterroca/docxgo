@@ -43,19 +43,38 @@ func parseXMLTree(data []byte, budget *elementBudget) (*Element, error) {
 			return nil, err
 		}
 		if start, ok := tok.(xml.StartElement); ok {
-			return parseElement(dec, start, startOffset, false, budget, 1)
+			return parseElement(dec, start, startOffset, false, budget, 1, 0)
 		}
 	}
+}
+
+// namespaceDeclarations counts the xmlns and xmlns:prefix attributes in attrs.
+func namespaceDeclarations(attrs []xml.Attr) int {
+	n := 0
+	for _, attr := range attrs {
+		if attr.Name.Space == "xmlns" || (attr.Name.Space == "" && attr.Name.Local == "xmlns") {
+			n++
+		}
+	}
+	return n
 }
 
 // xmlNamespace is the namespace bound to the reserved xml prefix.
 const xmlNamespace = "http://www.w3.org/XML/1998/namespace"
 
 // parseElement parses start and its content. preserve reports whether
-// xml:space="preserve" is inherited from the ancestors of start, and depth is
-// the nesting level of start (1 for the root).
-func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, preserve bool, budget *elementBudget, depth int) (*Element, error) {
-	if err := budget.add(depth, len(start.Attr)); err != nil {
+// xml:space="preserve" is inherited from the ancestors of start, depth is the
+// nesting level of start (1 for the root), and scope is the number of
+// namespace declarations in effect for its parent.
+func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, preserve bool, budget *elementBudget, depth, scope int) (*Element, error) {
+	charge := len(start.Attr)
+	if declared := namespaceDeclarations(start.Attr); declared > 0 {
+		// Saving an edited document gives each declaring element a copy of
+		// the bindings in scope, so they are charged as attributes too.
+		scope += declared
+		charge += scope
+	}
+	if err := budget.add(depth, charge); err != nil {
 		return nil, err
 	}
 	elem := &Element{
@@ -87,7 +106,7 @@ func parseElement(dec *xml.Decoder, start xml.StartElement, startOffset int, pre
 
 		switch t := tok.(type) {
 		case xml.StartElement:
-			child, err := parseElement(dec, t, tokenStart, preserve, budget, depth+1)
+			child, err := parseElement(dec, t, tokenStart, preserve, budget, depth+1, scope)
 			if err != nil {
 				return nil, err
 			}

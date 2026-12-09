@@ -48,7 +48,9 @@ type Limits struct {
 	MaxElements int
 	// MaxAttributes caps the number of XML attributes, namespace
 	// declarations included, parsed into those same trees. It bounds a part
-	// made of few elements with very many attributes each.
+	// made of few elements with very many attributes each. An element that
+	// declares a namespace is also charged one attribute per declaration in
+	// scope, because saving an edited document copies them for it.
 	MaxAttributes int
 }
 

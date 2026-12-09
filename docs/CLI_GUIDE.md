@@ -393,7 +393,7 @@ Opening fails with `LIMIT_EXCEEDED` when the archive breaks a resource limit. Th
 | `maxTotalSize` | 536870912 (512 MiB) | Decompressed bytes of all parts combined |
 | `maxPackageSize` | 536870912 (512 MiB) | Bytes of the compressed .docx |
 | `maxElements` | 1,000,000 | XML elements parsed across the document, styles, headers, footers, properties and relationships parts |
-| `maxAttributes` | 4,000,000 | XML attributes, namespace declarations included, parsed across the same parts |
+| `maxAttributes` | 4,000,000 | XML attributes, namespace declarations included, parsed across the same parts; an element that declares a namespace also counts every declaration in its scope |
 
 The size limits alone do not bound memory: every parsed XML element costs a few KB once loaded, so a small part of repetitive markup can still expand to gigabytes. `maxElements` and `maxAttributes` bound that. Elements may also nest at most 10,000 levels deep; that limit is fixed and `limits` cannot change it.
 
