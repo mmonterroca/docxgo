@@ -1,4 +1,4 @@
-## Unreleased
+## v2.17.0 - 2026-12-08
 
 ### Added
 
@@ -10,6 +10,12 @@
 - **Opening a document no longer takes time quadratic in its paragraph and table count** ([GHSA-4c8g-v3v2-5v7g](https://github.com/mmonterroca/docxgo/security/advisories/GHSA-4c8g-v3v2-5v7g)). Since v2.14.0, rebuilding the body copied the whole block list once per paragraph or table, so a 1.2 KB `.docx` with 43,690 empty paragraphs took 43 to 52 seconds to open and ten times as many paragraphs could keep a CPU busy for over an hour. Each element now reads only the blocks it added, and the same file opens in under a second.
 - **Saving an edited document no longer copies the namespace scope for every element.** Since v2.14.0, saving a document opened with `OpenDocument*` and then changed reparsed `word/document.xml` and copied every prefix binding in scope into each element, so an 11 KB `.docx` whose root declares 4,000 prefixes over 40,000 paragraphs went past 8 GB when saved after adding one paragraph. Elements now share their parent's scope unless they declare a prefix themselves, and an element that does is charged its whole scope against the attribute limit when the document is opened.
 - **The XML parser no longer crashes on deep nesting or slows down quadratically on fragmented text** ([GHSA-hhwc-8h9m-p72w](https://github.com/mmonterroca/docxgo/security/advisories/GHSA-hhwc-8h9m-p72w)). It recursed once per nesting level with no limit, so a 49 KB `.docx` nested 3,000,000 levels deep overflowed the goroutine stack and aborted the whole process with a fatal error that `recover` cannot catch; nesting past 10,000 levels (`MaxXMLDepth`, which `WithoutOpenLimits` does not remove) now fails with `ErrCodeLimitExceeded`. It also recopied an element's text for every character-data token, and comments split text into one token per segment, so a 5.5 KB file whose text was split by 400,000 comments took about 45 seconds to open; it now takes under a second.
+
+### Compatibility
+
+- **Documents past the new limits no longer open.** `OpenDocument*` and `document.open` now fail with `ErrCodeLimitExceeded` (`LIMIT_EXCEEDED` in the CLI) for archives with more than 10,000 entries, parts over 64 MiB or 512 MiB in total once decompressed, archives over 512 MiB, more than 1,000,000 XML elements or 4,000,000 attributes, or nesting deeper than 10,000 levels. The defaults leave room for documents thousands of pages long; for larger trusted input, raise them with the new `OpenOption`s or remove them with `WithoutOpenLimits`. The nesting limit cannot be changed.
+- **The three `OpenDocument*` functions became variadic.** Calls compile unchanged; only code that stores one of them in a variable of the old function type must update that type. This is why the release is a minor version.
+- **The CLI has a new error code.** RPC clients that switch on error codes should handle `LIMIT_EXCEEDED`. Older binaries ignore the `limits` parameter; `system.capabilities` reports `openLimits: true` on binaries that honor it.
 
 ---
 
