@@ -72,11 +72,11 @@ The parser recursed once per level of nesting with no limit. A 49 KB document ne
 
 The parser also recopied an element's text for every piece of character data, and comments split text into one piece per segment, so a 5.5 KB file whose text was split by 400,000 comments took about 45 seconds to open. It now takes a quarter of a second.
 
-### Saving an edited document no longer multiplies the namespace scope
+### Saving an edited document no longer multiplies the namespace scope ([GHSA-4c8g-v3v2-5v7g](https://github.com/mmonterroca/docxgo/security/advisories/GHSA-4c8g-v3v2-5v7g))
 
 Affects v2.14.0 through v2.16.0.
 
-When an opened document was edited and saved, `word/document.xml` was reparsed and every namespace binding in scope was copied into each element. An 11 KB document whose root declares 4,000 prefixes over 40,000 paragraphs opened fine and then went past 8 GB when saved after adding one paragraph. Elements now share their parent's bindings unless they declare their own, and an element that does declare one is charged its scope against the attribute limit when the document is opened. Word declares namespaces locally mostly inside drawings, which in the documents we checked costs about 75 attributes per image.
+When an opened document was edited and saved, `word/document.xml` was reparsed and every namespace binding in scope was copied into each element. A 12 KB document whose root declares 4,000 prefixes over 40,000 paragraphs opened fine and then went past 8 GB when saved after adding one paragraph. Elements now share their parent's bindings unless they declare their own, and an element that does declare one is charged its scope against the attribute limit when the document is opened. Word declares namespaces locally mostly inside drawings, which in the documents we checked costs about 75 attributes per image.
 
 ## Other changes
 
