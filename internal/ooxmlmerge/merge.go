@@ -197,13 +197,17 @@ func cloneNamespaces(source map[string]string) map[string]string {
 	return result
 }
 
-func rawQName(name xml.Name, namespaces map[string]string) QName {
-	prefix := name.Space
-	namespace := namespaces[prefix]
-	if prefix == "" {
-		namespace = namespaces[""]
+// resolvePrefix resolves prefix in namespaces. The xml prefix is bound by
+// definition, so scopes need not carry it.
+func resolvePrefix(namespaces map[string]string, prefix string) string {
+	if prefix == "xml" {
+		return xmlNamespace
 	}
-	return QName{Namespace: namespace, Prefix: prefix, Local: name.Local}
+	return namespaces[prefix]
+}
+
+func rawQName(name xml.Name, namespaces map[string]string) QName {
+	return QName{Namespace: resolvePrefix(namespaces, name.Space), Prefix: name.Space, Local: name.Local}
 }
 
 func rawAttributeQName(name xml.Name, namespaces map[string]string) QName {
@@ -212,7 +216,7 @@ func rawAttributeQName(name xml.Name, namespaces map[string]string) QName {
 		// attributes.
 		return QName{Local: name.Local}
 	}
-	return QName{Namespace: namespaces[name.Space], Prefix: name.Space, Local: name.Local}
+	return QName{Namespace: resolvePrefix(namespaces, name.Space), Prefix: name.Space, Local: name.Local}
 }
 
 func namespaceDeclaration(attr xml.Attr) (string, string, bool) {
@@ -312,10 +316,19 @@ func Parse(data []byte, inherited map[string]string) (*Node, error) {
 	}
 }
 
+// parseNode parses start and its content. inherited is the scope of the
+// parent; it is shared and never modified, so a node that declares no prefix
+// reuses it instead of copying it. Copying the scope per node made parsing a
+// document whose root declares many prefixes cost elements x prefixes.
 func parseNode(dec *xml.Decoder, data []byte, start xml.StartElement, startOffset int, inherited map[string]string) (*Node, error) {
-	namespaces := cloneNamespaces(inherited)
+	namespaces := inherited
+	declared := false
 	for _, attr := range start.Attr {
 		if prefix, namespace, ok := namespaceDeclaration(attr); ok {
+			if !declared {
+				namespaces = cloneNamespaces(inherited)
+				declared = true
+			}
 			namespaces[prefix] = namespace
 		}
 	}
@@ -446,6 +459,9 @@ func isNamespaceAttribute(attr Attribute) bool {
 }
 
 type renderBindings struct {
+	// context is the destination scope. It is shared with the caller and
+	// never modified; prefixes this render declares go to declarations,
+	// which take precedence over it.
 	context      map[string]string
 	prefixes     map[string]string
 	declarations map[string]string
@@ -456,7 +472,7 @@ type renderBindings struct {
 func newRenderBindings(context map[string]string, preferredNamespace string) *renderBindings {
 	strictOOXML, hasOOXML := ooxmlNamespaceVariant(context, preferredNamespace)
 	return &renderBindings{
-		context:      cloneNamespaces(context),
+		context:      context,
 		prefixes:     make(map[string]string),
 		declarations: make(map[string]string),
 		strictOOXML:  strictOOXML,
@@ -474,6 +490,36 @@ func (b *renderBindings) namespace(namespace string) string {
 	return canonicalNamespace(namespace)
 }
 
+// lookup resolves prefix in the destination scope, with this render's own
+// declarations and the reserved xml prefix taking precedence.
+func (b *renderBindings) lookup(prefix string) (string, bool) {
+	if namespace, ok := b.declarations[prefix]; ok {
+		return namespace, true
+	}
+	if prefix == "xml" {
+		return xmlNamespace, true
+	}
+	namespace, ok := b.context[prefix]
+	return namespace, ok
+}
+
+// each calls fn once for every prefix bound in the destination scope, with
+// the namespace lookup resolves it to.
+func (b *renderBindings) each(fn func(prefix, namespace string)) {
+	for prefix := range b.context {
+		namespace, _ := b.lookup(prefix)
+		fn(prefix, namespace)
+	}
+	if _, ok := b.context["xml"]; !ok {
+		fn("xml", xmlNamespace)
+	}
+	for prefix, namespace := range b.declarations {
+		if _, ok := b.context[prefix]; !ok && prefix != "xml" {
+			fn(prefix, namespace)
+		}
+	}
+}
+
 func (b *renderBindings) prefix(name QName) string {
 	if name.Namespace == "" {
 		return name.Prefix
@@ -483,17 +529,17 @@ func (b *renderBindings) prefix(name QName) string {
 		return prefix
 	}
 	targetNamespace := b.namespace(name.Namespace)
-	if name.Prefix != "" && b.context[name.Prefix] == targetNamespace {
+	if bound, _ := b.lookup(name.Prefix); name.Prefix != "" && bound == targetNamespace {
 		b.prefixes[canonical] = name.Prefix
 		return name.Prefix
 	}
 
 	var candidates []string
-	for prefix, namespace := range b.context {
+	b.each(func(prefix, namespace string) {
 		if prefix != "" && namespace == targetNamespace {
 			candidates = append(candidates, prefix)
 		}
-	}
+	})
 	if len(candidates) > 0 {
 		sort.Strings(candidates)
 		b.prefixes[canonical] = candidates[0]
@@ -505,7 +551,7 @@ func (b *renderBindings) prefix(name QName) string {
 		base = "ns"
 	}
 	declarationNamespace := targetNamespace
-	if defaultNamespace := b.context[""]; defaultNamespace == targetNamespace {
+	if defaultNamespace, _ := b.lookup(""); defaultNamespace == targetNamespace {
 		// Elements can use a default namespace while qualified attributes
 		// still require a prefix. Keep the source document's Strict or
 		// Transitional namespace family when introducing that prefix.
@@ -513,12 +559,11 @@ func (b *renderBindings) prefix(name QName) string {
 	}
 	prefix := base
 	for suffix := 1; ; suffix++ {
-		if namespace, used := b.context[prefix]; !used || equivalentNamespace(namespace, declarationNamespace) {
+		if namespace, used := b.lookup(prefix); !used || equivalentNamespace(namespace, declarationNamespace) {
 			break
 		}
 		prefix = fmt.Sprintf("%s%d", base, suffix)
 	}
-	b.context[prefix] = declarationNamespace
 	b.prefixes[canonical] = prefix
 	b.declarations[prefix] = declarationNamespace
 	return prefix

@@ -27,7 +27,7 @@ func TestParseXMLTree_MixedContentText(t *testing.T) {
 // Comments split character data into one node per segment. Accumulating
 // them must stay linear.
 func TestParseXMLTree_ManyTextNodesIsLinear(t *testing.T) {
-	const n = 200000
+	const n = 400000
 	data := []byte("<x><y/>" + strings.Repeat("a<!---->", n) + "</x>")
 
 	start := time.Now()
