@@ -34,47 +34,54 @@ func NewDocument() domain.Document {
 // The returned document can be inspected or modified using the same APIs as a
 // newly created document. Unknown elements are preserved internally so future
 // writes keep original content whenever possible.
-func OpenDocument(path string) (domain.Document, error) {
+//
+// Opening enforces resource limits (see DefaultMaxPartSize and related
+// constants); pass OpenOptions to change them.
+func OpenDocument(path string, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocument"
 
-	pkg, err := reader.LoadPackageFromPath(path)
+	cfg := newOpenConfig(opts)
+	pkg, err := reader.LoadPackageFromPathWithLimits(path, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
 
-	return reconstructFromPackage(pkg, op)
+	return reconstructFromPackage(pkg, cfg, op)
 }
 
 // OpenDocumentFromBytes loads a .docx archive provided as an in-memory byte
 // slice. This is useful when documents are already buffered or retrieved from
-// external services.
-func OpenDocumentFromBytes(data []byte) (domain.Document, error) {
+// external services. It enforces the same limits as OpenDocument.
+func OpenDocumentFromBytes(data []byte, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocumentFromBytes"
 
-	pkg, err := reader.LoadPackageFromBytes(data)
+	cfg := newOpenConfig(opts)
+	pkg, err := reader.LoadPackageFromBytesWithLimits(data, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
 
-	return reconstructFromPackage(pkg, op)
+	return reconstructFromPackage(pkg, cfg, op)
 }
 
 // OpenDocumentFromReader loads a .docx archive from any io.Reader.
 // The stream is buffered in memory to satisfy the random-access requirements
-// of the DOCX zip container.
-func OpenDocumentFromReader(r io.Reader) (domain.Document, error) {
+// of the DOCX zip container. It enforces the same limits as OpenDocument;
+// WithMaxPackageSize also bounds how much of r is buffered.
+func OpenDocumentFromReader(r io.Reader, opts ...OpenOption) (domain.Document, error) {
 	const op = "docx.OpenDocumentFromReader"
 
-	pkg, err := reader.LoadPackageFromStream(r)
+	cfg := newOpenConfig(opts)
+	pkg, err := reader.LoadPackageFromStreamWithLimits(r, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
 
-	return reconstructFromPackage(pkg, op)
+	return reconstructFromPackage(pkg, cfg, op)
 }
 
-func reconstructFromPackage(pkg *reader.Package, op string) (domain.Document, error) {
-	parsed, err := reader.ParsePackage(pkg)
+func reconstructFromPackage(pkg *reader.Package, cfg openConfig, op string) (domain.Document, error) {
+	parsed, err := reader.ParsePackageWithLimits(pkg, cfg.limits)
 	if err != nil {
 		return nil, errors.Wrap(err, op)
 	}
@@ -88,7 +95,7 @@ func reconstructFromPackage(pkg *reader.Package, op string) (domain.Document, er
 }
 
 // Version is the library version.
-const Version = "2.16.0"
+const Version = "2.17.0"
 
 // Common color constants exported for convenience.
 var (

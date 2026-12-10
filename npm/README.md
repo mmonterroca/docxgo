@@ -228,9 +228,9 @@ new DocumentBuilder(options?: DocumentBuilderOptions)
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `open(filePath)` | `string` | Open a .docx from path |
-| `openFromBuffer(buffer)` | `string` | Open from Buffer |
-| `openFromBase64(base64)` | `string` | Open from base64 |
+| `open(filePath, limits?)` | `string` | Open a .docx from path |
+| `openFromBuffer(buffer, limits?)` | `string` | Open from Buffer |
+| `openFromBase64(base64, limits?)` | `string` | Open from base64 |
 | `appendContent()` | `void` | Flush queued content to document |
 | `saveToFile(path)` | `FileResult` | Save to file |
 | `saveToBuffer()` | `BufferResult` | Save as base64 |
@@ -265,6 +265,12 @@ new DocumentBuilder(options?: DocumentBuilderOptions)
 Available patch operations: `appendParagraph`, `appendTable`, `appendSection`, `appendPageBreak`, `setMetadata`, `setBackgroundColor`, `setLanguage`.
 
 `applyPatch` is **not atomic**: operations run in order and stop at the first failure. Operations already applied remain applied — there is no rollback. `ApplyPatchResult`'s `applied` count (and, on error, the error `data.applied` field) tells you how many operations succeeded before a failure.
+
+Opening enforces resource limits against crafted archives ("zip bombs"): 10,000 ZIP entries, 64 MiB per decompressed part, 512 MiB decompressed in total, 512 MiB of compressed file, 1,000,000 parsed XML elements and 4,000,000 parsed XML attributes. A document over a limit fails with a `DocxgoError` whose `code` is `LIMIT_EXCEEDED`. Pass `limits` (`maxEntries`, `maxPartSize`, `maxTotalSize`, `maxPackageSize`, `maxElements`, `maxAttributes`; sizes in bytes) to change them; a value of `0` or less removes that limit, so use it only for trusted documents:
+
+```ts
+await doc.openFromBuffer(buf, { maxPartSize: 256 * 1024 * 1024 });
+```
 
 Note: the `setLanguage` patch operation, like the standalone `document.setLanguage` RPC method, fails on a document opened via `open()`/`openFromBase64()`/`openFromBuffer()` (round-trip guard) — it only works on documents created via `create()`/`createToFile()`.
 

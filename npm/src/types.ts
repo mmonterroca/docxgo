@@ -241,9 +241,31 @@ export interface CreateParams {
   filePath?: string;
 }
 
+/**
+ * Resource limits applied when opening a document, guarding against crafted
+ * archives ("zip bombs"). An omitted field keeps the binary's default; a value
+ * <= 0 removes that limit. Exceeding one fails with code `LIMIT_EXCEEDED`.
+ * Check `system.capabilities` for `openLimits` before relying on them.
+ */
+export interface OpenLimits {
+  /** Max ZIP entries. Default 10,000. */
+  maxEntries?: number;
+  /** Max decompressed bytes of a single part. Default 64 MiB. */
+  maxPartSize?: number;
+  /** Max decompressed bytes of all parts combined. Default 512 MiB. */
+  maxTotalSize?: number;
+  /** Max bytes of the compressed .docx. Default 512 MiB. */
+  maxPackageSize?: number;
+  /** Max XML elements parsed across the document, styles, headers, footers, properties and relationships. Default 1,000,000. */
+  maxElements?: number;
+  /** Max XML attributes (namespace declarations included; an element that declares a namespace also counts every declaration in scope) parsed across the same parts. Default 4,000,000. */
+  maxAttributes?: number;
+}
+
 export interface OpenParams {
   filePath?: string;
   base64?: string;
+  limits?: OpenLimits;
 }
 
 export interface SaveParams {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	docx "github.com/mmonterroca/docxgo/v2"
 	"github.com/mmonterroca/docxgo/v2/domain"
 )
 
@@ -387,6 +388,95 @@ func TestHandleOpen_NonexistentFile(t *testing.T) {
 	}))
 	if resp.Error == nil {
 		t.Fatal("expected error for nonexistent file")
+	}
+}
+
+func TestHandleOpen_ZipBombReportsLimitExceeded(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range map[string]string{
+		"[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"word/document.xml":   `<w:document/>`,
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := zw.Create("word/media/bomb.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeros := make([]byte, 1<<20)
+	for written := 0; written <= docx.DefaultMaxPartSize; written += len(zeros) {
+		if _, err := w.Write(zeros); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newServer()
+	resp := s.dispatch(makeRequest(10, "document.open", map[string]interface{}{
+		"base64": base64.StdEncoding.EncodeToString(buf.Bytes()),
+	}))
+	if resp.Error == nil {
+		t.Fatal("expected error for zip bomb")
+	}
+	if resp.Error.Code != "LIMIT_EXCEEDED" {
+		t.Fatalf("error code = %q, want LIMIT_EXCEEDED", resp.Error.Code)
+	}
+}
+
+func TestHandleOpen_LimitsParam(t *testing.T) {
+	var buf bytes.Buffer
+	if _, err := docx.NewDocument().WriteTo(&buf); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	data := base64.StdEncoding.EncodeToString(buf.Bytes())
+
+	s := newServer()
+	if resp := s.dispatch(makeRequest(11, "document.open", map[string]interface{}{"base64": data})); resp.Error != nil {
+		t.Fatalf("open without limits: %v", resp.Error.Message)
+	}
+
+	for name, limits := range map[string]map[string]interface{}{
+		"maxEntries":     {"maxEntries": 1},
+		"maxPartSize":    {"maxPartSize": 5},
+		"maxTotalSize":   {"maxTotalSize": 5},
+		"maxPackageSize": {"maxPackageSize": 5},
+		"maxElements":    {"maxElements": 3},
+		"maxAttributes":  {"maxAttributes": 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := s.dispatch(makeRequest(12, "document.open", map[string]interface{}{
+				"base64": data,
+				"limits": limits,
+			}))
+			if resp.Error == nil || resp.Error.Code != "LIMIT_EXCEEDED" {
+				t.Fatalf("resp.Error = %+v, want LIMIT_EXCEEDED", resp.Error)
+			}
+		})
+	}
+
+	resp := s.dispatch(makeRequest(13, "document.open", map[string]interface{}{
+		"base64": data,
+		"limits": map[string]interface{}{"maxPartSize": 5, "maxTotalSize": 0, "maxEntries": -1},
+	}))
+	if resp.Error == nil || resp.Error.Code != "LIMIT_EXCEEDED" {
+		t.Fatalf("partial override: resp.Error = %+v, want LIMIT_EXCEEDED from maxPartSize", resp.Error)
+	}
+
+	resp = s.dispatch(makeRequest(14, "document.open", map[string]interface{}{
+		"base64": data,
+		"limits": map[string]interface{}{"maxPartSize": 0, "maxTotalSize": 0},
+	}))
+	if resp.Error != nil {
+		t.Fatalf("limits removed: %v", resp.Error.Message)
 	}
 }
 
@@ -2974,6 +3064,9 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	}
 	if !result["removeBlock"] {
 		t.Error("expected removeBlock capability to be true")
+	}
+	if !result["openLimits"] {
+		t.Error("expected openLimits capability to be true")
 	}
 }
 

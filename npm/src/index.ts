@@ -61,6 +61,7 @@ export type {
   // Params
   CreateParams,
   OpenParams,
+  OpenLimits,
   SaveParams,
   ValidateParams,
   InspectParams,

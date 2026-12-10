@@ -155,6 +155,7 @@ func ReconstructDocument(parsed *ParsedPackage) (domain.Document, error) {
 		}
 	}
 
+	blocks := blockReader(doc)
 	for _, child := range body.Children {
 		if child == nil {
 			continue
@@ -163,7 +164,7 @@ func ReconstructDocument(parsed *ParsedPackage) (domain.Document, error) {
 			continue
 		}
 
-		beforeBlocks := len(doc.Blocks())
+		beforeBlocks := blocks.BlockCount()
 
 		switch {
 		case isWordElement(child, "p"):
@@ -176,15 +177,12 @@ func ReconstructDocument(parsed *ParsedPackage) (domain.Document, error) {
 			}
 		}
 
-		afterBlocks := doc.Blocks()
 		entry := core.RoundTripBodyEntrySource{
 			Prefix: rawRange(mainDocumentXML, rawCursor, child.StartOffset),
 			Raw:    rawElementBytes(mainDocumentXML, child),
+			Blocks: blocks.BlocksFrom(beforeBlocks),
 		}
 		rawCursor = child.EndOffset
-		if beforeBlocks < len(afterBlocks) {
-			entry.Blocks = append([]domain.Block(nil), afterBlocks[beforeBlocks:]...)
-		}
 		if isWordElement(child, "tbl") && len(entry.Blocks) == 1 && entry.Blocks[0].Table != nil {
 			entry.Table = roundTripTableSource(mainDocumentXML, child, entry.Blocks[0].Table, mainNamespaces)
 		}
@@ -435,6 +433,36 @@ func roundTripTableSource(source []byte, elem *Element, table domain.Table, inhe
 		previousEnd = rowElems[i].EndOffset
 	}
 	return result
+}
+
+// blockLister reads a document's blocks without copying the whole list.
+type blockLister interface {
+	BlockCount() int
+	BlocksFrom(start int) []domain.Block
+}
+
+// copyingBlockLister adapts a domain.Document that lacks BlockCount and
+// BlocksFrom.
+type copyingBlockLister struct{ doc domain.Document }
+
+func (c copyingBlockLister) BlockCount() int { return len(c.doc.Blocks()) }
+
+func (c copyingBlockLister) BlocksFrom(start int) []domain.Block {
+	all := c.doc.Blocks()
+	if start < 0 {
+		start = 0
+	}
+	if start >= len(all) {
+		return nil
+	}
+	return all[start:]
+}
+
+func blockReader(doc domain.Document) blockLister {
+	if l, ok := doc.(blockLister); ok {
+		return l
+	}
+	return copyingBlockLister{doc: doc}
 }
 
 func hydrateParagraph(doc domain.Document, elem *Element, ctx *reconstructContext) error {

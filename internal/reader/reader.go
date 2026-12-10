@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,10 +26,21 @@ const (
 	opLoadFromBytes  = "reader.LoadPackageFromBytes"
 	opLoadFromStream = "reader.LoadPackageFromStream"
 	opLoadFromZip    = "reader.loadFromZip"
+	opLoadPackage    = "reader.LoadPackage"
+
+	// maxPrealloc caps how much of a part's declared size is allocated up
+	// front; larger parts grow the buffer as they are read.
+	maxPrealloc = 64 << 20
 )
 
-// LoadPackageFromPath reads a DOCX archive from disk and returns its raw parts.
+// LoadPackageFromPath reads a DOCX archive from disk and returns its raw parts,
+// enforcing DefaultLimits.
 func LoadPackageFromPath(path string) (*Package, error) {
+	return LoadPackageFromPathWithLimits(path, DefaultLimits())
+}
+
+// LoadPackageFromPathWithLimits is LoadPackageFromPath with explicit limits.
+func LoadPackageFromPathWithLimits(path string, limits Limits) (*Package, error) {
 	if path == "" {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opLoadFromPath, "path cannot be empty")
 	}
@@ -46,7 +58,7 @@ func LoadPackageFromPath(path string) (*Package, error) {
 		return nil, errors.WrapWithCode(err, errors.ErrCodeIO, opLoadFromPath)
 	}
 
-	pkg, err := LoadPackage(file, info.Size())
+	pkg, err := LoadPackageWithLimits(file, info.Size(), limits)
 	if err != nil {
 		return nil, err
 	}
@@ -54,10 +66,19 @@ func LoadPackageFromPath(path string) (*Package, error) {
 	return pkg, nil
 }
 
-// LoadPackage loads a DOCX archive from an io.ReaderAt / size pair.
+// LoadPackage loads a DOCX archive from an io.ReaderAt / size pair, enforcing
+// DefaultLimits.
 func LoadPackage(r io.ReaderAt, size int64) (*Package, error) {
+	return LoadPackageWithLimits(r, size, DefaultLimits())
+}
+
+// LoadPackageWithLimits is LoadPackage with explicit limits.
+func LoadPackageWithLimits(r io.ReaderAt, size int64, limits Limits) (*Package, error) {
 	if r == nil {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opLoadFromStream, "reader cannot be nil")
+	}
+	if err := limits.checkPackageSize(opLoadPackage, size); err != nil {
+		return nil, err
 	}
 
 	zr, err := zip.NewReader(r, size)
@@ -65,7 +86,7 @@ func LoadPackage(r io.ReaderAt, size int64) (*Package, error) {
 		return nil, errors.WrapWithCode(err, errors.ErrCodeIO, opLoadFromStream)
 	}
 
-	pkg, err := loadFromZip(zr)
+	pkg, err := loadFromZip(zr, limits)
 	if err != nil {
 		return nil, err
 	}
@@ -73,13 +94,19 @@ func LoadPackage(r io.ReaderAt, size int64) (*Package, error) {
 	return pkg, nil
 }
 
-// LoadPackageFromBytes reads a DOCX archive from an in-memory byte slice.
+// LoadPackageFromBytes reads a DOCX archive from an in-memory byte slice,
+// enforcing DefaultLimits.
 func LoadPackageFromBytes(data []byte) (*Package, error) {
+	return LoadPackageFromBytesWithLimits(data, DefaultLimits())
+}
+
+// LoadPackageFromBytesWithLimits is LoadPackageFromBytes with explicit limits.
+func LoadPackageFromBytesWithLimits(data []byte, limits Limits) (*Package, error) {
 	if len(data) == 0 {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opLoadFromBytes, "data cannot be empty")
 	}
 	reader := bytes.NewReader(data)
-	pkg, err := LoadPackage(reader, int64(len(data)))
+	pkg, err := LoadPackageWithLimits(reader, int64(len(data)), limits)
 	if err != nil {
 		return nil, err
 	}
@@ -87,42 +114,65 @@ func LoadPackageFromBytes(data []byte) (*Package, error) {
 	return pkg, nil
 }
 
-// LoadPackageFromStream reads a DOCX archive from an io.Reader by buffering its content.
+// LoadPackageFromStream reads a DOCX archive from an io.Reader by buffering its
+// content, enforcing DefaultLimits.
 func LoadPackageFromStream(r io.Reader) (*Package, error) {
+	return LoadPackageFromStreamWithLimits(r, DefaultLimits())
+}
+
+// LoadPackageFromStreamWithLimits is LoadPackageFromStream with explicit
+// limits. MaxPackageSize also bounds how much of r is buffered.
+func LoadPackageFromStreamWithLimits(r io.Reader, limits Limits) (*Package, error) {
 	if r == nil {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opLoadFromStream, "reader cannot be nil")
 	}
-	data, err := io.ReadAll(r)
+	src := r
+	if limits.MaxPackageSize > 0 {
+		readMax := limits.MaxPackageSize + 1
+		if readMax < 0 { // MaxPackageSize == math.MaxInt64
+			readMax = math.MaxInt64
+		}
+		src = io.LimitReader(r, readMax)
+	}
+	data, err := io.ReadAll(src)
 	if err != nil {
 		return nil, errors.WrapWithCode(err, errors.ErrCodeIO, opLoadFromStream)
 	}
-	return LoadPackageFromBytes(data)
+	if err := limits.checkPackageSize(opLoadFromStream, int64(len(data))); err != nil {
+		return nil, err
+	}
+	return LoadPackageFromBytesWithLimits(data, limits)
 }
 
-func loadFromZip(zr *zip.Reader) (*Package, error) {
+// shouldLoad reports whether loadFromZip keeps an entry as a part.
+func shouldLoad(file *zip.File) bool {
+	return file != nil && !file.FileInfo().IsDir() && normalizePartName(file.Name) != ""
+}
+
+func loadFromZip(zr *zip.Reader, limits Limits) (*Package, error) {
 	if zr == nil {
 		return nil, errors.Errorf(errors.ErrCodeInvalidState, opLoadFromZip, "zip reader cannot be nil")
+	}
+	if err := limits.checkDeclared(zr.File); err != nil {
+		return nil, err
 	}
 
 	parts := make(map[string][]byte, len(zr.File))
 	normalized := make(map[string]string, len(zr.File))
+	budget := readBudget{limits: limits}
 
 	for _, file := range zr.File {
-		if file == nil {
+		if !shouldLoad(file) {
 			continue
 		}
-		if file.FileInfo().IsDir() {
-			continue
-		}
-
 		name := normalizePartName(file.Name)
-		if name == "" {
-			continue
-		}
 
-		data, err := readZipFile(file)
+		data, err := readZipFile(file, budget.next())
 		if err != nil {
 			return nil, errors.WrapWithContext(err, opLoadFromZip, map[string]interface{}{"part": file.Name})
+		}
+		if err := budget.consume(file.Name, int64(len(data))); err != nil {
+			return nil, err
 		}
 
 		// Preserve the original name as recorded in the archive for future writes.
@@ -152,7 +202,10 @@ func loadFromZip(zr *zip.Reader) (*Package, error) {
 	return pkg, nil
 }
 
-func readZipFile(file *zip.File) ([]byte, error) {
+// readZipFile decompresses file, reading at most limit+1 bytes so the caller
+// can detect an overrun without trusting the declared size. A negative limit
+// reads the whole entry.
+func readZipFile(file *zip.File, limit int64) ([]byte, error) {
 	rc, err := file.Open()
 	if err != nil {
 		return nil, err
@@ -161,12 +214,24 @@ func readZipFile(file *zip.File) ([]byte, error) {
 		_ = rc.Close() // Best effort close
 	}()
 
-	data, err := io.ReadAll(rc)
-	if err != nil {
-		return nil, err
+	if limit < 0 {
+		return io.ReadAll(rc)
 	}
 
-	return data, nil
+	// The declared size only sizes the buffer; the LimitReader enforces limit.
+	capacity := int64(bytes.MinRead)
+	if declared := file.UncompressedSize64; declared <= uint64(limit) && declared <= maxPrealloc {
+		capacity += int64(declared)
+	}
+	readMax := limit + 1
+	if readMax < 0 { // limit == math.MaxInt64
+		readMax = math.MaxInt64
+	}
+	buf := bytes.NewBuffer(make([]byte, 0, capacity))
+	if _, err := buf.ReadFrom(io.LimitReader(rc, readMax)); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func (p *Package) populateContentTypes() error {

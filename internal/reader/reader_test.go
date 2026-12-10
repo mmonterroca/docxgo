@@ -424,7 +424,7 @@ func reconstructFromBookmarkBody(t *testing.T, bodyXML string) domain.Document {
 }
 
 func TestDocumentNamespacesRetainsOriginalPrefixBindings(t *testing.T) {
-	tree, err := parseXMLTree([]byte(`<x:document xmlns:x="` + constants.NamespaceMain + `" xmlns:rel="` + constants.NamespaceRelationships + `"><x:body xmlns:rel="urn:body"/></x:document>`))
+	tree, err := parseXMLTree([]byte(`<x:document xmlns:x="`+constants.NamespaceMain+`" xmlns:rel="`+constants.NamespaceRelationships+`"><x:body xmlns:rel="urn:body"/></x:document>`), nil)
 	if err != nil {
 		t.Fatalf("parseXMLTree: %v", err)
 	}
@@ -454,7 +454,7 @@ func TestParseXMLTreeWhitespaceOnlyTextOfLeafElements(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tree, err := parseXMLTree([]byte(`<w:r xmlns:w="` + constants.NamespaceMain + `"` + tt.runAttr + ">\n  " + tt.text + "\n</w:r>"))
+			tree, err := parseXMLTree([]byte(`<w:r xmlns:w="`+constants.NamespaceMain+`"`+tt.runAttr+">\n  "+tt.text+"\n</w:r>"), nil)
 			if err != nil {
 				t.Fatalf("parseXMLTree: %v", err)
 			}
@@ -479,7 +479,7 @@ func (ids *capturedBookmarkIDs) ObserveHydratedBookmarkID(id string) {
 }
 
 func TestSourceIDScansUseAttributeQName(t *testing.T) {
-	tree, err := parseXMLTree([]byte(`<w:document xmlns:w="` + constants.NamespaceMain + `" xmlns:wp="` + constants.NamespaceWordprocessingDrawing + `" xmlns:x="urn:test"><w:bookmarkStart x:id="99" w:id="7"/><wp:docPr x:id="1" id="40"/></w:document>`))
+	tree, err := parseXMLTree([]byte(`<w:document xmlns:w="`+constants.NamespaceMain+`" xmlns:wp="`+constants.NamespaceWordprocessingDrawing+`" xmlns:x="urn:test"><w:bookmarkStart x:id="99" w:id="7"/><wp:docPr x:id="1" id="40"/></w:document>`), nil)
 	if err != nil {
 		t.Fatalf("parseXMLTree: %v", err)
 	}
@@ -549,7 +549,7 @@ func TestRoundTripMainDocument_ModifiesStrictOOXMLWithoutAddingTransitionalNames
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	if !strings.Contains(written, constants.NamespaceMainStrict) || !strings.Contains(written, `w:top="1500"`) {
@@ -618,7 +618,7 @@ func TestRoundTripMainDocument_TransitionalRootWinsOverUnusedStrictDeclaration(t
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
@@ -687,7 +687,7 @@ func TestRoundTripMainDocument_StrictNewImageUsesStrictGraphicDataURI(t *testing
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
@@ -758,7 +758,7 @@ func TestRoundTripMainDocument_StrictNewHyperlinkUsesStrictRelationshipsNamespac
 	if strings.Contains(written, constants.NamespaceRelationships+`"`) {
 		t.Errorf("new Strict hyperlink introduced the Transitional relationships namespace:\n%s", written)
 	}
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	reopenedPackage, err := LoadPackageFromBytes(output.Bytes())
@@ -807,7 +807,7 @@ func TestRoundTripMainDocument_StrictChangedSectionCarrierHasOneParagraphPropert
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	if count := strings.Count(written, `<w:pPr>`); count != 1 {
@@ -854,7 +854,7 @@ func TestRoundTripMainDocument_AddSectionMovesFinalSectionOpaquePropertiesWithOr
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
@@ -952,7 +952,7 @@ func TestRoundTripMainDocument_RemovingEmptyFinalSectionMovesOpaquePropertiesToF
 		t.Fatalf("WriteTo(first): %v", err)
 	}
 	written := documentXML(t, first.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
@@ -1056,7 +1056,7 @@ func TestRoundTripMainDocument_ExpandsSelfClosingBodyBeforeAddingContent(t *test
 		t.Fatalf("WriteTo(changed): %v", err)
 	}
 	written := documentXML(t, changed.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
@@ -1111,7 +1111,7 @@ func TestRoundTripMainDocument_MergesSectionWithBodyScopedPrefix(t *testing.T) {
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	for _, want := range []string{`<x:sectPr>`, `x:top="1500"`, `x:gutter="36"`} {
@@ -1142,7 +1142,7 @@ func TestRoundTripMainDocument_MergesSectionWithParagraphScopedPrefix(t *testing
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	for _, want := range []string{`<x:sectPr>`, `x:top="1500"`, `x:gutter="48"`} {
@@ -1226,7 +1226,7 @@ func TestRoundTripMainDocument_AvoidsConflictingSerializerPrefixes(t *testing.T)
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	for _, want := range []string{`x:top="1500"`, `<x:t>Added</x:t>`} {
@@ -3391,8 +3391,8 @@ func TestApplyParagraphIndentation_ExplicitZeroSideSurvivesRoundTrip(t *testing.
 	}
 
 	props, err := parseXMLTree([]byte(
-		`<w:pPr xmlns:w="` + constants.NamespaceMain + `"><w:ind w:left="720" w:right="0"/></w:pPr>`,
-	))
+		`<w:pPr xmlns:w="`+constants.NamespaceMain+`"><w:ind w:left="720" w:right="0"/></w:pPr>`,
+	), nil)
 	if err != nil {
 		t.Fatalf("parseXMLTree: %v", err)
 	}
@@ -3433,8 +3433,8 @@ func TestApplyParagraphIndentation_OmittedSidesStayOmitted(t *testing.T) {
 	}
 
 	props, err := parseXMLTree([]byte(
-		`<w:pPr xmlns:w="` + constants.NamespaceMain + `"><w:ind w:left="720"/></w:pPr>`,
-	))
+		`<w:pPr xmlns:w="`+constants.NamespaceMain+`"><w:ind w:left="720"/></w:pPr>`,
+	), nil)
 	if err != nil {
 		t.Fatalf("parseXMLTree: %v", err)
 	}
@@ -3480,8 +3480,8 @@ func TestApplyParagraphIndentation_AllowsFirstLineAndHangingBothPresent(t *testi
 	}
 
 	props, err := parseXMLTree([]byte(
-		`<w:pPr xmlns:w="` + constants.NamespaceMain + `"><w:ind w:firstLine="360" w:hanging="720"/></w:pPr>`,
-	))
+		`<w:pPr xmlns:w="`+constants.NamespaceMain+`"><w:ind w:firstLine="360" w:hanging="720"/></w:pPr>`,
+	), nil)
 	if err != nil {
 		t.Fatalf("parseXMLTree: %v", err)
 	}
@@ -3608,7 +3608,7 @@ func TestRoundTripMainDocument_RegeneratedFragmentDeclaresRelationshipNamespace(
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, buf.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v", err)
 	}
@@ -3781,7 +3781,7 @@ func TestRoundTripMainDocument_EmbeddedSectionStaysInContentParagraph(t *testing
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, first.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v", err)
 	}
@@ -3907,7 +3907,7 @@ func TestRoundTripMainDocument_ChangedParagraphKeepsItsChangedSection(t *testing
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v", err)
 	}
@@ -3944,7 +3944,7 @@ func TestRoundTripMainDocument_ChangingColumnsDropsIncompatibleExplicitLayout(t 
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v", err)
 	}
@@ -3988,7 +3988,7 @@ func TestRoundTripMainDocument_ChangingBorderPreservesUnmodeledAttributesPerSide
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	tree, err := parseXMLTree([]byte(written))
+	tree, err := parseXMLTree([]byte(written), nil)
 	if err != nil {
 		t.Fatalf("parse resaved document.xml: %v", err)
 	}
@@ -4018,7 +4018,7 @@ func TestRoundTripMainDocument_NewRowAvoidsTableLocalPrefixCollision(t *testing.
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	if got := strings.Count(written, `<x:tr>`); got != 2 {
@@ -4041,7 +4041,7 @@ func TestRoundTripMainDocument_EditedTablePropertiesUseTableLocalNamespace(t *te
 		t.Fatalf("WriteTo: %v", err)
 	}
 	written := documentXML(t, output.Bytes())
-	if _, err := parseXMLTree([]byte(written)); err != nil {
+	if _, err := parseXMLTree([]byte(written), nil); err != nil {
 		t.Fatalf("parse resaved document.xml: %v\n%s", err, written)
 	}
 	if !strings.Contains(written, `<x:tblW x:w="3000"`) {
