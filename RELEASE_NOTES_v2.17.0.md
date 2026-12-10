@@ -1,6 +1,6 @@
 # Release Notes - v2.17.0
 
-**Release Date:** December 9, 2026
+**Release Date:** December 10, 2026
 
 ## Overview
 
