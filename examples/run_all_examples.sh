@@ -38,6 +38,7 @@ EXAMPLES=(
     "10_paragraph_spacing"
     "11_multi_section"
     "12_read_and_modify"
+    "16_lists"
 )
 
 FAILED=()

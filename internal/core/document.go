@@ -56,6 +56,10 @@ type document struct {
 	activeSection   *docxSection
 	numberingPart   []byte
 	numberingTarget string
+	lists           []listDefinition // lists added with NewList, written on save
+	listIDsSeeded   bool
+	nextAbstractID  int
+	nextNumID       int
 	backgroundColor *domain.Color
 	language        *domain.Language
 	defaultFont     *string
@@ -787,6 +791,12 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 
 	// Ensure required base relationships are present before serialization
 	d.ensureDefaultRelationships()
+	d.ensureNumberingRelationship()
+
+	numberingData, err := d.composeNumberingPart()
+	if err != nil {
+		return 0, errors.Wrap(err, "Document.WriteTo")
+	}
 
 	// Serialize domain objects to XML structures
 	ser := serializer.NewDocumentSerializer()
@@ -827,9 +837,9 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 
 	// Write document structure
 	var numberingPart *writer.NumberingPart
-	if len(d.numberingPart) > 0 {
+	if len(numberingData) > 0 {
 		numberingPart = &writer.NumberingPart{
-			Data:   d.numberingPart,
+			Data:   numberingData,
 			Target: d.numberingTarget,
 		}
 	}

@@ -259,6 +259,22 @@ cd 14_mail_merge && go run main.go
 cd 15_external_template && go run main.go
 ```
 
+### [16_lists/](./16_lists/) - Bulleted and Numbered Lists (NEW!)
+
+**Status**: ✅ Fully functional
+**Demonstrates**: Lists with `Document.NewList` and `Paragraph.SetNumbering`
+
+- Bulleted and numbered lists with the builder (`NewList`, `ListItem`)
+- Nested items (levels 0-8)
+- Every new list starts at 1
+- Adding a list to a document opened from a file
+
+**Run:**
+
+```bash
+cd 16_lists && go run main.go
+```
+
 ## Testing All Examples
 
 ### Quick Test - Verify Compilation

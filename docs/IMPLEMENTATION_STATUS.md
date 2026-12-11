@@ -87,6 +87,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Indentation
 - ✅ Page breaks
 - ✅ Hyperlinks
+- ✅ Bulleted and numbered lists (`Document.NewList`, `Paragraph.SetNumbering`, nine levels, each list restarts at 1, also on documents opened from a file)
 
 ### Tables
 
@@ -161,7 +162,7 @@ All development phases have been completed. The library has gone through multipl
   - ✅ Title styles (Title, Subtitle)
   - ✅ Body text (Normal, BodyText, BodyText2, BodyText3)
   - ✅ Emphasis (Quote, IntenseQuote, Emphasis, Strong, IntenseEmphasis)
-  - ✅ Lists (ListParagraph, ListNumber, ListBullet, etc.)
+  - ✅ List Paragraph (`ListParagraph`; for bulleted and numbered lists use `NewList`, see Paragraphs and Runs)
   - ✅ Special (NoSpacing, Caption, Footer, Header)
 - ✅ Character styles
 - ✅ Paragraph styles
@@ -392,6 +393,21 @@ All development phases have been completed. The library has gone through multipl
 **Message**: "use AddRun() and run.AddField() instead"
 
 **Note**: This is NOT a limitation - just a deprecated API pattern. Fields work perfectly via `run.AddField(field)`. All 9 field types are fully implemented and functional.
+
+---
+
+### 4. Lists
+
+**Limitation**: `NewList` offers two fixed formats, bullets (•, ◦, ▪) and decimal numbering (1., a., i.). Not supported yet:
+
+- Custom glyphs, picture bullets, fonts or indentation per level
+- Numbering linked to headings ("1.1", "1.1.1") and list styles
+- Continuing a list after an unrelated paragraph with a new `NewList` call (reuse the same reference instead)
+- Reading which format an existing list uses: `Paragraph.Numbering()` returns only its id and level
+- Lists in header and footer content sent through the CLI
+- Removing definitions left unused after their paragraphs are removed
+
+**Note**: `Paragraph.Text()` does not include the number or bullet, because Word computes it when it lays out the document.
 
 ---
 

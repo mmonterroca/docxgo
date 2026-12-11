@@ -3068,6 +3068,9 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	if !result["openLimits"] {
 		t.Error("expected openLimits capability to be true")
 	}
+	if !result["lists"] {
+		t.Error("expected lists capability to be true")
+	}
 }
 
 // ─── System batch tests ──────────────────────────────────────────────────────
@@ -3877,4 +3880,77 @@ func TestIntegration_ApplyPatchBatch(t *testing.T) {
 
 	// Close
 	s.dispatch(makeRequest(4, "document.close", map[string]interface{}{"documentId": docID}))
+}
+
+func TestHandleCreate_ListContent(t *testing.T) {
+	s := newServer()
+	resp := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{
+		"content": []interface{}{
+			map[string]interface{}{
+				"type": "list",
+				"kind": "decimal",
+				"items": []interface{}{
+					map[string]interface{}{"text": "first"},
+					map[string]interface{}{"text": "nested", "level": 1},
+				},
+			},
+			map[string]interface{}{
+				"type":  "list",
+				"items": []interface{}{map[string]interface{}{"runs": []interface{}{map[string]interface{}{"text": "bullet", "bold": true}}}},
+			},
+		},
+		"output": "buffer",
+	}))
+	if resp.Error != nil {
+		t.Fatalf("unexpected error: %+v", resp.Error)
+	}
+	docID := resp.Result.(map[string]interface{})["documentId"].(string)
+	doc, ok := s.getDoc(docID)
+	if !ok {
+		t.Fatal("document not stored")
+	}
+
+	paras := doc.Paragraphs()
+	if len(paras) != 3 {
+		t.Fatalf("got %d paragraphs, want 3", len(paras))
+	}
+	first, _ := paras[0].Numbering()
+	nested, _ := paras[1].Numbering()
+	bullet, ok := paras[2].Numbering()
+	if !ok || nested.ID != first.ID || nested.Level != 1 || bullet.ID == first.ID {
+		t.Errorf("numbering = %+v, %+v, %+v", first, nested, bullet)
+	}
+	if paras[2].Text() != "bullet" {
+		t.Errorf("third item text = %q", paras[2].Text())
+	}
+}
+
+func TestHandleAddContent_InvalidListIsRejected(t *testing.T) {
+	cases := map[string]map[string]interface{}{
+		"unknown kind": {"type": "list", "kind": "roman", "items": []interface{}{map[string]interface{}{"text": "x"}}},
+		"no items":     {"type": "list", "kind": "bullet"},
+		"level 9":      {"type": "list", "items": []interface{}{map[string]interface{}{"text": "x", "level": 9}}},
+	}
+	for name, item := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newServer()
+			createResp := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{"output": "buffer"}))
+			docID := createResp.Result.(map[string]interface{})["documentId"].(string)
+
+			resp := s.dispatch(makeRequest(2, "document.addContent", map[string]interface{}{
+				"documentId": docID,
+				"content": []interface{}{
+					map[string]interface{}{"type": "paragraph", "text": "valid"},
+					item,
+				},
+			}))
+			if resp.Error == nil || resp.Error.Code != "VALIDATION_ERROR" {
+				t.Fatalf("expected VALIDATION_ERROR, got %+v", resp.Error)
+			}
+			doc, _ := s.getDoc(docID)
+			if n := len(doc.Paragraphs()); n != 0 {
+				t.Errorf("rejected batch left %d paragraphs", n)
+			}
+		})
+	}
 }
