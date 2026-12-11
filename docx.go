@@ -140,6 +140,12 @@ const (
 	BreakTypeLine   = domain.BreakTypeLine
 )
 
+// List kinds for Document.NewList, exported for convenience.
+const (
+	ListBullet  = domain.ListBullet
+	ListDecimal = domain.ListDecimal
+)
+
 // Field creation functions
 
 // NewField creates a new field of the specified type.

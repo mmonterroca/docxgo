@@ -218,6 +218,36 @@ type NumberingReference struct {
 	Level int // ilvl value (0-8)
 }
 
+// AtLevel returns a copy of the reference pointing at the given level (0-8)
+// of the same list, for nested items.
+func (r NumberingReference) AtLevel(level int) NumberingReference {
+	r.Level = level
+	return r
+}
+
+// ListKind selects the format of a list created with Document.NewList.
+type ListKind int
+
+// List kinds supported by Document.NewList.
+const (
+	// ListBullet is an unordered list: •, ◦ and ▪, repeating by level.
+	ListBullet ListKind = iota
+	// ListDecimal is an ordered list: 1., a., i., repeating by level.
+	ListDecimal
+)
+
+// String returns the lowercase name of the list kind.
+func (k ListKind) String() string {
+	switch k {
+	case ListBullet:
+		return "bullet"
+	case ListDecimal:
+		return "decimal"
+	default:
+		return "unknown"
+	}
+}
+
 // Numbering level bounds supported by Word numbering definitions.
 const (
 	NumberingLevelMin = 0

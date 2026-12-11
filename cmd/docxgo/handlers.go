@@ -590,6 +590,20 @@ type indentDef struct {
 	Hanging   *int `json:"hanging,omitempty"`
 }
 
+// listItem represents a bulleted or numbered list content item. Each list
+// item starts a new list, so a decimal list starts at 1.
+type listItem struct {
+	Type  string          `json:"type"`
+	Kind  string          `json:"kind,omitempty"` // "bullet" (default) or "decimal"
+	Items []listEntryItem `json:"items"`
+}
+
+// listEntryItem is one item of a list: a paragraph plus its nesting level.
+type listEntryItem struct {
+	paragraphItem
+	Level int `json:"level,omitempty"`
+}
+
 // numberingDef defines a numbering reference.
 type numberingDef struct {
 	ID    int `json:"id"`
@@ -2006,6 +2020,14 @@ func applyContentItem(doc domain.Document, raw json.RawMessage) error {
 		if err := applyTable(doc, tItem); err != nil {
 			return err
 		}
+	case "list":
+		var lItem listItem
+		if err := json.Unmarshal(raw, &lItem); err != nil {
+			return fmt.Errorf("invalid list: %w", err)
+		}
+		if err := applyList(doc, lItem); err != nil {
+			return err
+		}
 	case "section":
 		var sItem sectionItem
 		if err := json.Unmarshal(raw, &sItem); err != nil {
@@ -2020,6 +2042,47 @@ func applyContentItem(doc domain.Document, raw json.RawMessage) error {
 		}
 	default:
 		return fmt.Errorf("unknown content type: %s", item.Type)
+	}
+	return nil
+}
+
+// applyList adds a list and one paragraph per item.
+func applyList(doc domain.Document, item listItem) error {
+	var kind domain.ListKind
+	switch item.Kind {
+	case "", "bullet":
+		kind = domain.ListBullet
+	case "decimal":
+		kind = domain.ListDecimal
+	default:
+		return fmt.Errorf("invalid list kind %q: must be \"bullet\" or \"decimal\"", item.Kind)
+	}
+	if len(item.Items) == 0 {
+		return fmt.Errorf("list must have at least one item")
+	}
+	for i, entry := range item.Items {
+		if entry.Level < domain.NumberingLevelMin || entry.Level > domain.NumberingLevelMax {
+			return fmt.Errorf("list item %d: level must be between %d and %d", i, domain.NumberingLevelMin, domain.NumberingLevelMax)
+		}
+	}
+
+	ref, err := doc.NewList(kind)
+	if err != nil {
+		return fmt.Errorf("failed to create list: %w", err)
+	}
+	for i, entry := range item.Items {
+		para, err := doc.AddParagraph()
+		if err != nil {
+			return fmt.Errorf("failed to add list item %d: %w", i, err)
+		}
+		pItem := entry.paragraphItem
+		pItem.Numbering = nil
+		if err := applyParagraph(para, pItem); err != nil {
+			return fmt.Errorf("list item %d: %w", i, err)
+		}
+		if err := para.SetNumbering(ref.AtLevel(entry.Level)); err != nil {
+			return fmt.Errorf("list item %d: %w", i, err)
+		}
 	}
 	return nil
 }
