@@ -133,6 +133,37 @@ func TestScanNumberingPart(t *testing.T) {
 	}
 }
 
+// Prefixes may be declared on the definitions themselves rather than on the
+// root; those definitions still count and keep their place in schema order.
+func TestScanNumberingPart_PrefixDeclaredOnChildren(t *testing.T) {
+	ns := constants.NamespaceMain
+	in := `<w:numbering ` + wNS + `>` +
+		`<x:abstractNum xmlns:x="` + ns + `" x:abstractNumId="9"/>` +
+		`<y:num xmlns:y="` + ns + `" y:numId="5"><y:abstractNumId y:val="9"/></y:num>` +
+		`<w:num xmlns:w="urn:not-word" w:numId="40"/>` +
+		`</w:numbering>`
+	layout, err := scanNumberingPart([]byte(in))
+	if err != nil {
+		t.Fatalf("scanNumberingPart: %v", err)
+	}
+	if layout.maxAbstractID != 9 || layout.maxNumID != 5 {
+		t.Errorf("maxAbstractID, maxNumID = %d, %d; want 9, 5", layout.maxAbstractID, layout.maxNumID)
+	}
+	if want := strings.Index(in, "<y:num "); layout.firstNum != want {
+		t.Errorf("firstNum = %d, want %d", layout.firstNum, want)
+	}
+
+	list := []listDefinition{{kind: domain.ListBullet, abstractID: 10, numID: 6}}
+	got, err := spliceNumberingPart([]byte(in), list)
+	if err != nil {
+		t.Fatalf("spliceNumberingPart: %v", err)
+	}
+	assertWellFormed(t, got)
+	if strings.Index(string(got), `w:abstractNumId="10"`) > strings.Index(string(got), "<y:num ") {
+		t.Errorf("new abstractNum placed after an existing num: %s", got)
+	}
+}
+
 func TestScanNumberingPart_Rejects(t *testing.T) {
 	for name, in := range map[string]string{
 		"wrong root":      `<w:document ` + wNS + `/>`,

@@ -169,14 +169,15 @@ type numberingLayout struct {
 
 // scanNumberingPart walks the top-level children of a numbering part. It
 // matches elements by namespace rather than by the w prefix, since a producer
-// may bind the namespace to any prefix.
+// may bind the namespace to any prefix, on the root or on the element itself.
 func scanNumberingPart(data []byte) (numberingLayout, error) {
 	layout := numberingLayout{maxAbstractID: -1, maxNumID: 0, firstNum: -1, cleanup: -1, rootEnd: -1}
 	dec := xml.NewDecoder(bytes.NewReader(data))
 
-	// prefix -> namespace bindings declared on the root.
-	bindings := map[string]string{}
-	resolve := func(prefix string) string { return bindings[prefix] }
+	// scopes[i] holds the prefix -> namespace bindings in force inside the
+	// open element at depth i. An element without declarations shares its
+	// parent's map.
+	scopes := []map[string]string{{}}
 
 	depth := 0
 	rootOpenEnd := -1
@@ -192,33 +193,27 @@ func scanNumberingPart(data []byte) (numberingLayout, error) {
 
 		switch t := tok.(type) {
 		case xml.StartElement:
+			scope := elementScope(scopes[len(scopes)-1], t)
+			scopes = append(scopes, scope)
 			if depth == 0 {
-				for _, attr := range t.Attr {
-					switch {
-					case attr.Name.Space == "xmlns":
-						bindings[attr.Name.Local] = attr.Value
-					case attr.Name.Space == "" && attr.Name.Local == "xmlns":
-						bindings[""] = attr.Value
-					}
-				}
-				layout.namespace = resolve(t.Name.Space)
+				layout.namespace = scope[t.Name.Space]
 				if t.Name.Local != "numbering" ||
 					(layout.namespace != constants.NamespaceMain && layout.namespace != constants.NamespaceMainStrict) {
 					return layout, fmt.Errorf("parse numbering part: unexpected root element %q", t.Name.Local)
 				}
-				layout.wBound = bindings["w"] == layout.namespace
+				layout.wBound = scope["w"] == layout.namespace
 				rootOpenEnd = int(dec.InputOffset())
-			} else if depth == 1 && resolve(t.Name.Space) == layout.namespace {
+			} else if depth == 1 && scope[t.Name.Space] == layout.namespace {
 				switch t.Name.Local {
 				case "abstractNum":
-					if id, ok := wordAttrInt(t, "abstractNumId", resolve, layout.namespace); ok && id > layout.maxAbstractID {
+					if id, ok := wordAttrInt(t, "abstractNumId", scope, layout.namespace); ok && id > layout.maxAbstractID {
 						layout.maxAbstractID = id
 					}
 				case "num":
 					if layout.firstNum < 0 {
 						layout.firstNum = before
 					}
-					if id, ok := wordAttrInt(t, "numId", resolve, layout.namespace); ok && id > layout.maxNumID {
+					if id, ok := wordAttrInt(t, "numId", scope, layout.namespace); ok && id > layout.maxNumID {
 						layout.maxNumID = id
 					}
 				case "numIdMacAtCleanup":
@@ -230,6 +225,9 @@ func scanNumberingPart(data []byte) (numberingLayout, error) {
 			depth++
 		case xml.EndElement:
 			depth--
+			if len(scopes) > 1 {
+				scopes = scopes[:len(scopes)-1]
+			}
 			if depth == 0 {
 				layout.rootEnd = before
 				layout.selfClosing = before == rootOpenEnd && bytes.HasSuffix(data[:before], []byte("/>"))
@@ -243,9 +241,39 @@ func scanNumberingPart(data []byte) (numberingLayout, error) {
 	return layout, nil
 }
 
-func wordAttrInt(el xml.StartElement, local string, resolve func(string) string, namespace string) (int, bool) {
+// elementScope returns the bindings in force inside el: parent plus any
+// namespace declarations on el itself.
+func elementScope(parent map[string]string, el xml.StartElement) map[string]string {
+	scope := parent
+	copied := false
 	for _, attr := range el.Attr {
-		if attr.Name.Local != local || resolve(attr.Name.Space) != namespace {
+		prefix, ok := "", false
+		switch {
+		case attr.Name.Space == "xmlns":
+			prefix, ok = attr.Name.Local, true
+		case attr.Name.Space == "" && attr.Name.Local == "xmlns":
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		if !copied {
+			scope = make(map[string]string, len(parent)+1)
+			for k, v := range parent {
+				scope[k] = v
+			}
+			copied = true
+		}
+		scope[prefix] = attr.Value
+	}
+	return scope
+}
+
+// wordAttrInt reads an integer attribute in namespace. Unprefixed attributes
+// are in no namespace, whatever the default namespace is.
+func wordAttrInt(el xml.StartElement, local string, scope map[string]string, namespace string) (int, bool) {
+	for _, attr := range el.Attr {
+		if attr.Name.Local != local || attr.Name.Space == "" || scope[attr.Name.Space] != namespace {
 			continue
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(attr.Value))
