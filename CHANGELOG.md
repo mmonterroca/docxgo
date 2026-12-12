@@ -1,3 +1,20 @@
+## Unreleased
+
+### Added
+
+- **Bulleted and numbered lists** ([#136](https://github.com/mmonterroca/docxgo/issues/136), reported by [@prr123](https://github.com/prr123)). `Document.NewList(kind)` defines a list and returns a `NumberingReference` to its first level; mark each item with the existing `Paragraph.SetNumbering`, and use `ref.AtLevel(n)` for nested items (levels 0-8). `ListBullet` cycles •, ◦ and ▪ by level, and `ListDecimal` cycles 1., a. and i. Every call starts a separate list, so a numbered list always starts at 1. Until now a document created from scratch never got a `word/numbering.xml`, so `SetNumbering` pointed at a definition that did not exist and Word showed the paragraph as plain text; the part is now written, with its content type and relationship, whenever a list was added. For a document opened from a file, the new definitions are appended to the existing numbering part with ids above the ones already there, and every other byte of that part is kept; a file that had no numbering part gets one, and its preserved `[Content_Types].xml` and `document.xml.rels` are updated to match. Documents that never call `NewList` are written exactly as before. The builder gets `DocumentBuilder.NewList` and `ParagraphBuilder.ListItem(list, level)`, the CLI and JSON-RPC protocol a `list` content item (`{"type": "list", "kind": "bullet" | "decimal", "items": [{"text": "...", "level": 1}]}`) for `document.create` and `document.addContent`, and the Node.js wrapper `DocumentBuilder.addList(items, kind)`. See `examples/16_lists`.
+
+### Fixed
+
+- **`docs/IMPLEMENTATION_STATUS.md` no longer lists `ListNumber` and `ListBullet` styles**, which were never defined. Only `ListParagraph` exists; lists are created with `NewList` instead.
+
+### Compatibility
+
+- **`domain.Document` has a new method, `NewList`.** Code that only calls the interface compiles unchanged, but a type of your own that implements `domain.Document` (a mock or wrapper in tests, for example) must add `NewList(domain.ListKind) (domain.NumberingReference, error)`. This is why the release is a minor version.
+- **The CLI has a new content item.** Older binaries reject `{"type": "list"}` as an unknown content type; `system.capabilities` reports `lists: true` on binaries that accept it.
+
+---
+
 ## v2.17.0 - 2026-12-10
 
 ### Added

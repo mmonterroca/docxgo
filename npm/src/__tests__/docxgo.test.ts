@@ -438,6 +438,23 @@ describe('DocumentBuilder', () => {
     doc.reset();
   });
 
+  it('creates bulleted and numbered lists', async () => {
+    await doc
+      .addList(['Fruit', { text: 'Apples', level: 1 }])
+      .addList([{ runs: [{ text: 'First', bold: true }] }, 'Second'], 'decimal')
+      .create();
+
+    const info = await doc.inspect();
+    assert.deepEqual(info.text, ['Fruit', 'Apples', 'First', 'Second']);
+
+    const saved = await doc.saveToBuffer();
+    const docx = Buffer.from(saved.data, 'base64');
+    assert.ok(docx.includes(Buffer.from('word/numbering.xml')), 'package has numbering.xml');
+
+    await doc.closeDocument();
+    doc.reset();
+  });
+
   it('creates a document to file', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'docxgo-builder-'));
     const filePath = join(tmpDir, 'builder.docx');

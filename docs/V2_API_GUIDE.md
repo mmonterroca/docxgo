@@ -16,6 +16,7 @@
 - [Core Features](#core-features)
   - [Document Creation](#document-creation)
   - [Paragraphs and Text](#paragraphs-and-text)
+  - [Lists](#lists)
   - [Tables](#tables)
   - [Images](#images)
   - [Fields](#fields)
@@ -351,6 +352,36 @@ Available methods (both APIs):
 - `docx.Yellow`, `docx.Cyan`, `docx.Magenta`
 - `docx.Orange`, `docx.Purple`
 - `docx.Gray`, `docx.Silver`
+
+---
+
+### Lists
+
+`NewList` defines a bulleted (`docx.ListBullet`) or numbered (`docx.ListDecimal`) list and returns a reference to its first level. Each item is a paragraph marked with that reference; `AtLevel(n)` nests it (levels 0-8). Every `NewList` call starts a separate list, so a numbered list starts at 1.
+
+**Builder Pattern**:
+
+```go
+steps := builder.NewList(docx.ListDecimal)
+builder.AddParagraph().Text("Bump the version").ListItem(steps, 0).End()
+builder.AddParagraph().Text("Rename Unreleased").ListItem(steps, 1).End()
+builder.AddParagraph().Text("Tag the merge commit").ListItem(steps, 0).End()
+```
+
+**Direct API**:
+
+```go
+bullets, err := doc.NewList(docx.ListBullet)
+if err != nil {
+    return err
+}
+para, _ := doc.AddParagraph()
+para.SetNumbering(bullets)            // level 0
+nested, _ := doc.AddParagraph()
+nested.SetNumbering(bullets.AtLevel(1))
+```
+
+Bullets cycle •, ◦ and ▪ by level; numbers cycle 1., a. and i. Lists also work on a document opened with `OpenDocument`: the new definition is appended to its `numbering.xml` and the existing ones are left as they were. Custom formats, heading numbering ("1.1") and list styles are not supported yet; see `examples/16_lists`.
 
 ---
 

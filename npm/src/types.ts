@@ -229,8 +229,23 @@ export interface PageBreakItem {
   type: 'pageBreak';
 }
 
+/** List format: bullets (default) or decimal numbering. */
+export type ListKind = 'bullet' | 'decimal';
+
+/** One item of a list: a paragraph plus its nesting level (0-8, default 0). */
+export interface ListEntryDef extends Omit<ParagraphItem, 'type' | 'numbering'> {
+  level?: number;
+}
+
+/** A bulleted or numbered list. Each list item starts a new list, so a decimal list starts at 1. */
+export interface ListItem {
+  type: 'list';
+  kind?: ListKind;
+  items: ListEntryDef[];
+}
+
 /** Any content item. */
-export type ContentItem = ParagraphItem | TableItem | SectionItem | PageBreakItem;
+export type ContentItem = ParagraphItem | TableItem | SectionItem | PageBreakItem | ListItem;
 
 // ─── Method Params ───────────────────────────────────────────────────────────
 

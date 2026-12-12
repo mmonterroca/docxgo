@@ -232,6 +232,7 @@ Returns a map of supported features for the current binary.
   "cellEdit": true,
   "removeBlock": true,
   "openLimits": true,
+  "lists": true,
   "streaming": false,
   "partialUpdate": false
 }
@@ -1453,6 +1454,32 @@ Or with base64 data:
 ```json
 { "type": "pageBreak" }
 ```
+
+---
+
+### List
+
+A bulleted or numbered list. Each item becomes a paragraph marked as an item of the list.
+
+```json
+{
+  "type": "list",
+  "kind": "decimal",
+  "items": [
+    { "text": "Bump the version" },
+    { "text": "Rename Unreleased", "level": 1 },
+    { "runs": [{ "text": "Tag", "bold": true }, { "text": " the merge commit" }] }
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | String | No | `bullet` (default) or `decimal`. Bullets cycle •, ◦, ▪ by level; numbers cycle 1., a., i. |
+| `items` | Array | Yes | At least one item. Each accepts the [Paragraph](#paragraph) fields except `type` and `numbering`, plus `level` |
+| `items[].level` | Number | No | Nesting level, `0` (default) to `8` |
+
+Every `list` item starts a new list, so a `decimal` list starts at 1. An unknown `kind`, an empty `items` array or a level outside 0-8 fails the whole request with a validation error, and nothing from it is added. Lists are not accepted in header/footer content. `system.capabilities` reports `lists: true` on binaries that support this item.
 
 ---
 

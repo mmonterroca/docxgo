@@ -209,6 +209,7 @@ new DocumentBuilder(options?: DocumentBuilderOptions)
 | `addFormattedParagraph(runs, options?)` | Add a paragraph with multiple formatted runs |
 | `addTable(rows, options?)` | Add a table from a 2D array |
 | `addRawTable(rows, options?)` | Add a table with full row/cell control |
+| `addList(items, kind?)` | Add a bulleted (`'bullet'`, default) or numbered (`'decimal'`) list; items are strings or entries with `level` (0–8) |
 | `addPageBreak()` | Insert a page break |
 | `addSection(options?)` | Add a section break |
 | `addContent(item)` | Add a raw `ContentItem` |
@@ -487,6 +488,21 @@ See the full [CLI Guide](../docs/CLI_GUIDE.md) for detailed parameter schemas.
 ```ts
 { type: 'pageBreak' }
 ```
+
+### List
+
+```ts
+{
+  type: 'list',
+  kind: 'decimal', // or 'bullet' (default)
+  items: [
+    { text: 'Bump the version' },
+    { text: 'Rename Unreleased', level: 1 },
+  ],
+}
+```
+
+Each list starts at 1. Items take the same fields as a paragraph, plus `level` (0–8).
 
 ## Development
 

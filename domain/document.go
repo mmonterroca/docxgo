@@ -84,6 +84,16 @@ type Document interface {
 	// to the new section should behave (next page, continuous, even page, odd page).
 	AddSectionWithBreak(breakType SectionBreakType) (Section, error)
 
+	// NewList defines a new bulleted or numbered list and returns a reference
+	// to its first level. Mark each item with Paragraph.SetNumbering, using
+	// ref.AtLevel(n) for nested items (levels 0-8). Every call starts a
+	// separate list, so a numbered list created this way starts at 1.
+	//
+	// The definition is written to word/numbering.xml on save. For a document
+	// opened from a file, it is appended to the existing numbering part, if
+	// any, and the definitions already there are left as they were.
+	NewList(kind ListKind) (NumberingReference, error)
+
 	// AddPageBreak adds a page break to the document.
 	// Creates a new paragraph with a page break run.
 	AddPageBreak() error

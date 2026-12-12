@@ -101,7 +101,7 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 
 	// Write [Content_Types].xml
 	if roundTrip && len(preserved.ContentTypes) > 0 {
-		if err := zw.writeRaw("[Content_Types].xml", amendContentTypes(preserved.ContentTypes, headers, footers, media)); err != nil {
+		if err := zw.writeRaw("[Content_Types].xml", amendContentTypes(preserved.ContentTypes, headers, footers, media, numberingPart)); err != nil {
 			return fmt.Errorf("write preserved content types: %w", err)
 		}
 	} else {
@@ -731,8 +731,8 @@ func hasPart(parts map[string][]byte, name string) bool {
 // Malformed preserved bytes are returned unchanged rather than replaced: the
 // same call the document-rels path makes, for the same reason -- better to
 // keep a part that could not be parsed than to risk mangling it.
-func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, media []*manager.MediaFile) []byte {
-	if len(headers) == 0 && len(footers) == 0 && len(media) == 0 {
+func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, media []*manager.MediaFile, numbering *NumberingPart) []byte {
+	if len(headers) == 0 && len(footers) == 0 && len(media) == 0 && numbering == nil {
 		return preservedBytes
 	}
 
@@ -764,6 +764,11 @@ func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Hea
 	}
 	collect(mapKeys(headers), constants.ContentTypeHeader)
 	collect(mapKeys(footers), constants.ContentTypeFooter)
+	if numbering != nil {
+		// A numbering part created after the document was opened (lists
+		// added to a file that had none) is not declared yet.
+		collect([]string{numbering.Target}, constants.ContentTypeNumbering)
+	}
 
 	declaredExt := make(map[string]bool, len(types.Defaults))
 	for _, def := range types.Defaults {

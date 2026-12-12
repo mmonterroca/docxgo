@@ -282,6 +282,23 @@ func (b *DocumentBuilder) AddParagraph() *ParagraphBuilder {
 	}
 }
 
+// NewList defines a new bulleted or numbered list and returns a reference to
+// its first level, for ParagraphBuilder.ListItem. Each call starts a separate
+// list. Errors are accumulated and returned in Build().
+//
+// Example:
+//
+//	steps := builder.NewList(docx.ListDecimal)
+//	builder.AddParagraph().Text("First step").ListItem(steps, 0).End()
+//	builder.AddParagraph().Text("A detail").ListItem(steps, 1).End()
+func (b *DocumentBuilder) NewList(kind domain.ListKind) domain.NumberingReference {
+	ref, err := b.doc.NewList(kind)
+	if err != nil {
+		b.errors = append(b.errors, err)
+	}
+	return ref
+}
+
 // AddTable adds a new table with the specified dimensions and returns a TableBuilder.
 //
 // Example:
@@ -517,6 +534,21 @@ func (pb *ParagraphBuilder) KeepNext() *ParagraphBuilder {
 	}
 
 	if err := pb.para.SetKeepNext(true); err != nil {
+		pb.err = err
+		pb.parent.errors = append(pb.parent.errors, err)
+	}
+
+	return pb
+}
+
+// ListItem makes the paragraph an item of list at the given level (0-8).
+// Use DocumentBuilder.NewList to create the list.
+func (pb *ParagraphBuilder) ListItem(list domain.NumberingReference, level int) *ParagraphBuilder {
+	if pb.err != nil {
+		return pb
+	}
+
+	if err := pb.para.SetNumbering(list.AtLevel(level)); err != nil {
 		pb.err = err
 		pb.parent.errors = append(pb.parent.errors, err)
 	}

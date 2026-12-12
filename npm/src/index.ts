@@ -57,6 +57,9 @@ export type {
   TableItem,
   SectionItem,
   PageBreakItem,
+  ListKind,
+  ListEntryDef,
+  ListItem,
   ContentItem,
   // Params
   CreateParams,

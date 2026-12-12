@@ -3,6 +3,8 @@ import type {
   DocumentOptions,
   ContentItem,
   ParagraphItem,
+  ListEntryDef,
+  ListKind,
   TableItem,
   SectionItem,
   RunDef,
@@ -177,6 +179,24 @@ export class DocumentBuilder {
       type: 'paragraph',
       ...options,
       runs,
+    });
+    return this;
+  }
+
+  /**
+   * Add a bulleted or numbered list. Each call starts a new list.
+   *
+   * Each item is a string or a full entry with runs, formatting and a
+   * nesting `level` (0-8).
+   *
+   * @param items List items, in order.
+   * @param kind `'bullet'` (default) or `'decimal'`.
+   */
+  addList(items: Array<string | ListEntryDef>, kind: ListKind = 'bullet'): this {
+    this.content.push({
+      type: 'list',
+      kind,
+      items: items.map((item) => (typeof item === 'string' ? { text: item } : item)),
     });
     return this;
   }
