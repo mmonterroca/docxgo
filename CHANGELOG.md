@@ -8,6 +8,11 @@
 
 - **`docs/IMPLEMENTATION_STATUS.md` no longer lists `ListNumber` and `ListBullet` styles**, which were never defined. Only `ListParagraph` exists; lists are created with `NewList` instead.
 
+### Compatibility
+
+- **`domain.Document` has a new method, `NewList`.** Code that only calls the interface compiles unchanged, but a type of your own that implements `domain.Document` (a mock or wrapper in tests, for example) must add `NewList(domain.ListKind) (domain.NumberingReference, error)`. This is why the release is a minor version.
+- **The CLI has a new content item.** Older binaries reject `{"type": "list"}` as an unknown content type; `system.capabilities` reports `lists: true` on binaries that accept it.
+
 ---
 
 ## v2.17.0 - 2026-12-10
