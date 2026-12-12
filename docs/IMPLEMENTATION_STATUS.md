@@ -1,7 +1,7 @@
 # docxgo v2 Implementation Status
 
 **Last Updated**: December 2026
-**Version**: 2.17.0 (Stable)
+**Version**: 2.18.0 (Stable)
 
 This document tracks the implementation status of all v2 features, helping developers understand what's available, what's in progress, and what's planned.
 
@@ -47,6 +47,7 @@ All development phases have been completed. The library has gone through multipl
 | v2.15.0     | Nov 2026 | Paragraph shading, `KeepNext`/`KeepLines`, repeating table header rows and `CantSplit`, TOC fields keep a caller-set result (multi-line results written with `w:br`), builder `Shading()` and `KeepNext()` (#128) |
 | v2.16.0     | Nov 2026 | `Document.RemoveBlock` removes top-level paragraphs and tables with a lossless round trip, whitespace-only runs kept on read under `xml:space="preserve"` (#124-#127, contributed by @coffee-realist) |
 | v2.17.0     | Dec 2026 | Security release: resource limits when opening documents (ZIP decompression, XML elements, attributes and nesting depth) with `OpenOption`s to adjust them, linear-time reconstruction and text parsing, bounded namespace copying on save, `paragraph.remove`/`table.remove` RPC methods |
+| v2.18.0     | Dec 2026 | Bulleted and numbered lists: `Document.NewList`, `NumberingReference.AtLevel`, builder `ListItem`, CLI/RPC `list` content item and Node.js `addList`, with `numbering.xml` written or merged into an existing part (#136) |
 
 ---
 
