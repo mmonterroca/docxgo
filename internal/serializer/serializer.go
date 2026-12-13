@@ -907,6 +907,12 @@ func (s *TableSerializer) serializeTableProperties(table domain.Table) *xml.Tabl
 		props.Borders = s.serializeTableLevelBorders(borders)
 	}
 
+	// Table layout (w:tblLayout). Autofit is the schema default, so only a
+	// fixed layout is written.
+	if table.Layout() == domain.TableLayoutFixed {
+		props.Layout = &xml.TableLayout{Type: "fixed"}
+	}
+
 	return props
 }
 

@@ -1934,6 +1934,18 @@ func TestReconstructSectionBreakWithContent_NoExplicitType_AgainstHandAuthoredPa
 func buildHeaderTableDocx(t *testing.T, cols int) []byte {
 	t.Helper()
 
+	var cells strings.Builder
+	for i := 0; i < cols; i++ {
+		fmt.Fprintf(&cells, "<w:tc><w:p><w:r><w:t>Cell%d</w:t></w:r></w:p></w:tc>", i)
+	}
+	return buildHeaderDocxWithTable(t, `<w:tbl><w:tr>`+cells.String()+`</w:tr></w:tbl>`)
+}
+
+// buildHeaderDocxWithTable is buildHeaderTableDocx with the header's table
+// supplied verbatim, for tests that need specific table properties.
+func buildHeaderDocxWithTable(t *testing.T, tableXML string) []byte {
+	t.Helper()
+
 	contentTypesXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -1963,15 +1975,10 @@ func buildHeaderTableDocx(t *testing.T, cols int) []byte {
 <Relationship Id="rId7" Type="` + constants.RelTypeHeader + `" Target="header1.xml"/>
 </Relationships>`
 
-	var cells strings.Builder
-	for i := 0; i < cols; i++ {
-		fmt.Fprintf(&cells, "<w:tc><w:p><w:r><w:t>Cell%d</w:t></w:r></w:p></w:tc>", i)
-	}
-
 	headerXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:hdr xmlns:w="` + constants.NamespaceMain + `" xmlns:r="` + constants.NamespaceRelationships + `">
 <w:p><w:r><w:t>Before Table</w:t></w:r></w:p>
-<w:tbl><w:tr>` + cells.String() + `</w:tr></w:tbl>
+` + tableXML + `
 </w:hdr>`
 
 	return buildRawZipPackage(t, map[string]string{
@@ -4599,5 +4606,164 @@ func TestReconstructTableGrid_MergedFirstRowDoesNotInventColumnWidths(t *testing
 		if !startTagHas(written, "gridCol", `w:w="`+width+`"`) {
 			t.Errorf("resaved document.xml is missing gridCol width %s:\n%s", width, written)
 		}
+	}
+}
+
+// TestReconstructTableLayout_Fixed covers hydrating a fixed w:tblLayout into
+// Layout() and saving an edited body table with the element still in place.
+// The save half would pass without hydration too, since the round-trip merge
+// keeps the source element; TestReconstructTableLayout_HeaderTableStaysFixed
+// covers the save that depends on it.
+func TestReconstructTableLayout_Fixed(t *testing.T) {
+	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
+	table, doc := reconstructTableFromXML(t, tableXML)
+	if got := table.Layout(); got != domain.TableLayoutFixed {
+		t.Fatalf("Layout() = %v, want TableLayoutFixed", got)
+	}
+	// Changing the table forces its w:tblPr to be recomposed.
+	if err := table.SetWidth(domain.TableWidth{Type: domain.WidthDXA, Value: 3000}); err != nil {
+		t.Fatalf("SetWidth: %v", err)
+	}
+	var output bytes.Buffer
+	if _, err := doc.WriteTo(&output); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	written := documentXML(t, output.Bytes())
+	if !startTagHas(written, "tblLayout", `w:type="fixed"`) {
+		t.Errorf("the saved table lost its fixed w:tblLayout:\n%s", written)
+	}
+	if !startTagHas(written, "tblW", `w:w="3000"`) {
+		t.Errorf("the new width was not applied:\n%s", written)
+	}
+}
+
+// TestReconstructTableLayout_HeaderTableStaysFixed covers the case where
+// hydration decides what is saved. An edited header is regenerated from the
+// model as a whole, with no merge against the source part, so a fixed table in
+// it keeps w:tblLayout only if the reader put the layout into the model.
+func TestReconstructTableLayout_HeaderTableStaysFixed(t *testing.T) {
+	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell0</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
+
+	pkg, err := LoadPackageFromBytes(buildHeaderDocxWithTable(t, tableXML))
+	if err != nil {
+		t.Fatalf("LoadPackageFromBytes: %v", err)
+	}
+	parsed, err := ParsePackage(pkg)
+	if err != nil {
+		t.Fatalf("ParsePackage: %v", err)
+	}
+	doc, err := ReconstructDocument(parsed)
+	if err != nil {
+		t.Fatalf("ReconstructDocument: %v", err)
+	}
+	sections := doc.Sections()
+	if len(sections) == 0 {
+		t.Fatal("no sections")
+	}
+	header, err := sections[0].Header(domain.HeaderDefault)
+	if err != nil {
+		t.Fatalf("Header(): %v", err)
+	}
+	tables := header.Tables()
+	if len(tables) != 1 {
+		t.Fatalf("len(header.Tables()) = %d, want 1", len(tables))
+	}
+	if err := tables[0].SetWidth(domain.TableWidth{Type: domain.WidthDXA, Value: 3000}); err != nil {
+		t.Fatalf("SetWidth: %v", err)
+	}
+
+	var output bytes.Buffer
+	if _, err := doc.WriteTo(&output); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	written := zipPartXML(t, output.Bytes(), "word/header1.xml")
+	if !startTagHas(written, "tblW", `w:w="3000"`) {
+		t.Fatalf("the edited header was not regenerated with the new width:\n%s", written)
+	}
+	if !startTagHas(written, "tblLayout", `w:type="fixed"`) {
+		t.Errorf("the saved header table lost its fixed w:tblLayout:\n%s", written)
+	}
+}
+
+// TestReconstructTableLayout_ExplicitAutofitKept: an explicit
+// w:type="autofit" is the default, so the model stays autofit and the source
+// element is kept as is on save.
+func TestReconstructTableLayout_ExplicitAutofitKept(t *testing.T) {
+	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="autofit"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
+	table, doc := reconstructTableFromXML(t, tableXML)
+	if got := table.Layout(); got != domain.TableLayoutAutofit {
+		t.Fatalf("Layout() = %v, want TableLayoutAutofit", got)
+	}
+	if err := table.SetWidth(domain.TableWidth{Type: domain.WidthDXA, Value: 3000}); err != nil {
+		t.Fatalf("SetWidth: %v", err)
+	}
+	var output bytes.Buffer
+	if _, err := doc.WriteTo(&output); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	written := documentXML(t, output.Bytes())
+	if !strings.Contains(written, `<w:tblLayout w:type="autofit"/>`) {
+		t.Errorf("the source autofit w:tblLayout was lost:\n%s", written)
+	}
+}
+
+// TestRoundTripMainDocument_SetLayoutInsertsAndClears: setting a fixed layout
+// on a table read from a file inserts w:tblLayout at its schema position
+// (after w:tblBorders, before w:tblCellMar, which the model does not know
+// and is kept), and going back to autofit removes it.
+func TestRoundTripMainDocument_SetLayoutInsertsAndClears(t *testing.T) {
+	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblBorders><w:left w:val="single" w:sz="18" w:color="FF0000"/></w:tblBorders><w:tblCellMar><w:left w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
+
+	save := func(doc domain.Document) string {
+		var output bytes.Buffer
+		if _, err := doc.WriteTo(&output); err != nil {
+			t.Fatalf("WriteTo: %v", err)
+		}
+		return documentXML(t, output.Bytes())
+	}
+
+	table, doc := reconstructTableFromXML(t, tableXML)
+	if err := table.SetLayout(domain.TableLayoutFixed); err != nil {
+		t.Fatalf("SetLayout: %v", err)
+	}
+	written := save(doc)
+	if !startTagHas(written, "tblLayout", `w:type="fixed"`) {
+		t.Fatalf("a fixed w:tblLayout was not inserted:\n%s", written)
+	}
+	for _, seq := range [][2]string{
+		{"</w:tblBorders>", "<w:tblLayout"},
+		{"<w:tblLayout", "<w:tblCellMar"},
+		{"<w:tblCellMar", "<w:tblLook"},
+	} {
+		if first, second := strings.Index(written, seq[0]), strings.Index(written, seq[1]); first < 0 || second < 0 || first > second {
+			t.Errorf("%s must precede %s:\n%s", seq[0], seq[1], written)
+		}
+	}
+
+	// An explicit autofit w:tblLayout in the source is changed in place.
+	autofitXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="autofit"/><w:tblLook w:val="04A0"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
+	table, doc = reconstructTableFromXML(t, autofitXML)
+	if err := table.SetLayout(domain.TableLayoutFixed); err != nil {
+		t.Fatalf("SetLayout: %v", err)
+	}
+	written = save(doc)
+	if got := strings.Count(written, "<w:tblLayout"); got != 1 {
+		t.Errorf("want one w:tblLayout, got %d:\n%s", got, written)
+	}
+	if !startTagHas(written, "tblLayout", `w:type="fixed"`) {
+		t.Errorf("the source autofit did not become fixed:\n%s", written)
+	}
+
+	fixedXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
+	table, doc = reconstructTableFromXML(t, fixedXML)
+	if err := table.SetLayout(domain.TableLayoutAutofit); err != nil {
+		t.Fatalf("SetLayout: %v", err)
+	}
+	written = save(doc)
+	if strings.Contains(written, "tblLayout") {
+		t.Errorf("going back to autofit left w:tblLayout behind:\n%s", written)
+	}
+	if !strings.Contains(written, "<w:tblCellMar>") {
+		t.Errorf("w:tblCellMar, which the model does not know, was lost:\n%s", written)
 	}
 }

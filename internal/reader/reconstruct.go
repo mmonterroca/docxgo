@@ -2808,7 +2808,30 @@ func applyTableProperties(table domain.Table, elem *Element) error {
 	if err := applyTableAlignment(table, tblPr); err != nil {
 		return err
 	}
-	return applyTableBorders(table, tblPr)
+	if err := applyTableBorders(table, tblPr); err != nil {
+		return err
+	}
+	return applyTableLayout(table, tblPr)
+}
+
+// applyTableLayout hydrates <w:tblLayout>. In the document body the
+// round-trip merge keeps the source element on its own, even when the table
+// is edited, so hydration is not what saves it there. It is needed so that
+// Layout() reports the file's value, so that SetLayout(TableLayoutAutofit)
+// on a fixed table can remove the element, and for tables in headers and
+// footers: an edited header or footer is regenerated from the model as a
+// whole, and without hydration its fixed tables would lose the element. An
+// explicit w:type="autofit" leaves the model alone (it is the default).
+func applyTableLayout(table domain.Table, tblPr *Element) error {
+	layoutElem := findWordChild(tblPr, "tblLayout")
+	if layoutElem == nil {
+		return nil
+	}
+	val, ok := getWordAttr(layoutElem, "type")
+	if !ok || val != "fixed" {
+		return nil
+	}
+	return table.SetLayout(domain.TableLayoutFixed)
 }
 
 // applyTableStyle hydrates a table's <w:tblStyle> reference (e.g. "TableGrid").

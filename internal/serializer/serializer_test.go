@@ -1677,3 +1677,52 @@ func TestParagraphSerializer_DoesNotMergeHyperlinksWithDifferentTargets(t *testi
 		t.Fatalf("got %d <w:hyperlink> elements, want 2 (different targets must not merge)", len(links))
 	}
 }
+
+// TestTableSerializer_Layout: a fixed layout writes
+// <w:tblLayout w:type="fixed"/> where CT_TblPrBase requires it (after
+// w:tblBorders, before w:tblLook), and autofit, the default, writes nothing,
+// so a table that never called SetLayout is written exactly as before.
+func TestTableSerializer_Layout(t *testing.T) {
+	doc := core.NewDocument()
+	table, _ := doc.AddTable(1, 1)
+	table.SetWidth(domain.TableWidth{Type: domain.WidthDXA, Value: 5000})
+	table.SetBorders(domain.TableLevelBorders{
+		Left: domain.BorderStyle{Style: domain.BorderSingle, Width: 18},
+	})
+
+	marshal := func() string {
+		out, err := stdxml.Marshal(serializer.NewTableSerializer().Serialize(table))
+		if err != nil {
+			t.Fatalf("Marshal: %v", err)
+		}
+		return string(out)
+	}
+
+	if got := marshal(); strings.Contains(got, "tblLayout") {
+		t.Fatalf("an autofit table wrote w:tblLayout:\n%s", got)
+	}
+
+	if err := table.SetLayout(domain.TableLayoutFixed); err != nil {
+		t.Fatalf("SetLayout: %v", err)
+	}
+	got := marshal()
+	if !strings.Contains(got, `<w:tblLayout w:type="fixed"></w:tblLayout>`) {
+		t.Fatalf("missing fixed w:tblLayout:\n%s", got)
+	}
+	for _, seq := range [][2]string{
+		{"<w:tblW", "<w:tblBorders"},
+		{"<w:tblBorders", "<w:tblLayout"},
+		{"<w:tblLayout", "<w:tblLook"},
+	} {
+		if first, second := strings.Index(got, seq[0]), strings.Index(got, seq[1]); first < 0 || second < 0 || first > second {
+			t.Errorf("%s must precede %s:\n%s", seq[0], seq[1], got)
+		}
+	}
+
+	if err := table.SetLayout(domain.TableLayoutAutofit); err != nil {
+		t.Fatalf("SetLayout: %v", err)
+	}
+	if got := marshal(); strings.Contains(got, "tblLayout") {
+		t.Errorf("going back to autofit left w:tblLayout behind:\n%s", got)
+	}
+}
