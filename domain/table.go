@@ -61,12 +61,14 @@ type Table interface {
 	SetBorders(borders TableLevelBorders) error
 
 	// Layout returns how the table's column widths are laid out
-	// (w:tblLayout).
+	// (w:tblLayout). It reports direct formatting only: a layout supplied
+	// by the table's style is not reflected here.
 	Layout() TableLayout
 
 	// SetLayout sets how the table's column widths are laid out.
 	// TableLayoutFixed writes <w:tblLayout w:type="fixed"/>;
-	// TableLayoutAutofit, the default, writes nothing.
+	// TableLayoutAutofit, the default, writes nothing, so it cannot
+	// override a table style that defines a fixed layout.
 	SetLayout(layout TableLayout) error
 }
 

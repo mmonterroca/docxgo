@@ -2814,11 +2814,14 @@ func applyTableProperties(table domain.Table, elem *Element) error {
 	return applyTableLayout(table, tblPr)
 }
 
-// applyTableLayout hydrates <w:tblLayout>. Without it, a fixed-layout table
-// that is opened and edited is written back without the element, and Word
-// lays its columns out from the content again. An explicit w:type="autofit"
-// leaves the model alone (it is the default); the source element survives
-// the round trip as is until the layout is changed.
+// applyTableLayout hydrates <w:tblLayout>. In the document body the
+// round-trip merge keeps the source element on its own, even when the table
+// is edited, so hydration is not what saves it there. It is needed so that
+// Layout() reports the file's value, so that SetLayout(TableLayoutAutofit)
+// on a fixed table can remove the element, and for tables in headers and
+// footers: an edited header or footer is regenerated from the model as a
+// whole, and without hydration its fixed tables would lose the element. An
+// explicit w:type="autofit" leaves the model alone (it is the default).
 func applyTableLayout(table domain.Table, tblPr *Element) error {
 	layoutElem := findWordChild(tblPr, "tblLayout")
 	if layoutElem == nil {

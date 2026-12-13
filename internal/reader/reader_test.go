@@ -1934,6 +1934,18 @@ func TestReconstructSectionBreakWithContent_NoExplicitType_AgainstHandAuthoredPa
 func buildHeaderTableDocx(t *testing.T, cols int) []byte {
 	t.Helper()
 
+	var cells strings.Builder
+	for i := 0; i < cols; i++ {
+		fmt.Fprintf(&cells, "<w:tc><w:p><w:r><w:t>Cell%d</w:t></w:r></w:p></w:tc>", i)
+	}
+	return buildHeaderDocxWithTable(t, `<w:tbl><w:tr>`+cells.String()+`</w:tr></w:tbl>`)
+}
+
+// buildHeaderDocxWithTable is buildHeaderTableDocx with the header's table
+// supplied verbatim, for tests that need specific table properties.
+func buildHeaderDocxWithTable(t *testing.T, tableXML string) []byte {
+	t.Helper()
+
 	contentTypesXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -1963,15 +1975,10 @@ func buildHeaderTableDocx(t *testing.T, cols int) []byte {
 <Relationship Id="rId7" Type="` + constants.RelTypeHeader + `" Target="header1.xml"/>
 </Relationships>`
 
-	var cells strings.Builder
-	for i := 0; i < cols; i++ {
-		fmt.Fprintf(&cells, "<w:tc><w:p><w:r><w:t>Cell%d</w:t></w:r></w:p></w:tc>", i)
-	}
-
 	headerXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:hdr xmlns:w="` + constants.NamespaceMain + `" xmlns:r="` + constants.NamespaceRelationships + `">
 <w:p><w:r><w:t>Before Table</w:t></w:r></w:p>
-<w:tbl><w:tr>` + cells.String() + `</w:tr></w:tbl>
+` + tableXML + `
 </w:hdr>`
 
 	return buildRawZipPackage(t, map[string]string{
@@ -4602,9 +4609,11 @@ func TestReconstructTableGrid_MergedFirstRowDoesNotInventColumnWidths(t *testing
 	}
 }
 
-// TestReconstructTableLayout_Fixed covers hydrating a fixed w:tblLayout, so a
-// table that is opened, edited and saved stays fixed instead of going back
-// to autofit.
+// TestReconstructTableLayout_Fixed covers hydrating a fixed w:tblLayout into
+// Layout() and saving an edited body table with the element still in place.
+// The save half would pass without hydration too, since the round-trip merge
+// keeps the source element; TestReconstructTableLayout_HeaderTableStaysFixed
+// covers the save that depends on it.
 func TestReconstructTableLayout_Fixed(t *testing.T) {
 	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
 	table, doc := reconstructTableFromXML(t, tableXML)
@@ -4625,6 +4634,54 @@ func TestReconstructTableLayout_Fixed(t *testing.T) {
 	}
 	if !startTagHas(written, "tblW", `w:w="3000"`) {
 		t.Errorf("the new width was not applied:\n%s", written)
+	}
+}
+
+// TestReconstructTableLayout_HeaderTableStaysFixed covers the case where
+// hydration decides what is saved. An edited header is regenerated from the
+// model as a whole, with no merge against the source part, so a fixed table in
+// it keeps w:tblLayout only if the reader put the layout into the model.
+func TestReconstructTableLayout_HeaderTableStaysFixed(t *testing.T) {
+	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell0</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
+
+	pkg, err := LoadPackageFromBytes(buildHeaderDocxWithTable(t, tableXML))
+	if err != nil {
+		t.Fatalf("LoadPackageFromBytes: %v", err)
+	}
+	parsed, err := ParsePackage(pkg)
+	if err != nil {
+		t.Fatalf("ParsePackage: %v", err)
+	}
+	doc, err := ReconstructDocument(parsed)
+	if err != nil {
+		t.Fatalf("ReconstructDocument: %v", err)
+	}
+	sections := doc.Sections()
+	if len(sections) == 0 {
+		t.Fatal("no sections")
+	}
+	header, err := sections[0].Header(domain.HeaderDefault)
+	if err != nil {
+		t.Fatalf("Header(): %v", err)
+	}
+	tables := header.Tables()
+	if len(tables) != 1 {
+		t.Fatalf("len(header.Tables()) = %d, want 1", len(tables))
+	}
+	if err := tables[0].SetWidth(domain.TableWidth{Type: domain.WidthDXA, Value: 3000}); err != nil {
+		t.Fatalf("SetWidth: %v", err)
+	}
+
+	var output bytes.Buffer
+	if _, err := doc.WriteTo(&output); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	written := zipPartXML(t, output.Bytes(), "word/header1.xml")
+	if !startTagHas(written, "tblW", `w:w="3000"`) {
+		t.Fatalf("the edited header was not regenerated with the new width:\n%s", written)
+	}
+	if !startTagHas(written, "tblLayout", `w:type="fixed"`) {
+		t.Errorf("the saved header table lost its fixed w:tblLayout:\n%s", written)
 	}
 }
 
