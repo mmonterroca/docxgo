@@ -22,6 +22,7 @@ type table struct {
 	alignment    domain.Alignment
 	style        domain.TableStyle
 	borders      domain.TableLevelBorders
+	layout       domain.TableLayout
 	idGen        *manager.IDGenerator
 	relManager   *manager.RelationshipManager
 	mediaManager *manager.MediaManager
@@ -161,6 +162,21 @@ func (t *table) Borders() domain.TableLevelBorders {
 // SetBorders sets the table-level borders.
 func (t *table) SetBorders(borders domain.TableLevelBorders) error {
 	t.borders = borders
+	return nil
+}
+
+// Layout returns the table layout.
+func (t *table) Layout() domain.TableLayout {
+	return t.layout
+}
+
+// SetLayout sets the table layout.
+func (t *table) SetLayout(layout domain.TableLayout) error {
+	if layout < domain.TableLayoutAutofit || layout > domain.TableLayoutFixed {
+		return errors.InvalidArgument("Table.SetLayout", "layout", layout,
+			"invalid table layout")
+	}
+	t.layout = layout
 	return nil
 }
 

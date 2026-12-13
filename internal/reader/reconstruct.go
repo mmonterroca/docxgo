@@ -2808,7 +2808,27 @@ func applyTableProperties(table domain.Table, elem *Element) error {
 	if err := applyTableAlignment(table, tblPr); err != nil {
 		return err
 	}
-	return applyTableBorders(table, tblPr)
+	if err := applyTableBorders(table, tblPr); err != nil {
+		return err
+	}
+	return applyTableLayout(table, tblPr)
+}
+
+// applyTableLayout hydrates <w:tblLayout>. Without it, a fixed-layout table
+// that is opened and edited is written back without the element, and Word
+// lays its columns out from the content again. An explicit w:type="autofit"
+// leaves the model alone (it is the default); the source element survives
+// the round trip as is until the layout is changed.
+func applyTableLayout(table domain.Table, tblPr *Element) error {
+	layoutElem := findWordChild(tblPr, "tblLayout")
+	if layoutElem == nil {
+		return nil
+	}
+	val, ok := getWordAttr(layoutElem, "type")
+	if !ok || val != "fixed" {
+		return nil
+	}
+	return table.SetLayout(domain.TableLayoutFixed)
 }
 
 // applyTableStyle hydrates a table's <w:tblStyle> reference (e.g. "TableGrid").

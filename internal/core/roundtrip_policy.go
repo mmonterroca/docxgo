@@ -105,6 +105,7 @@ func tablePropertiesPolicy() *ooxmlmerge.Policy {
 		ooxmlmerge.PolicyKey(wordName("tblW")):       attributePolicy(wordName("type"), wordName("w")),
 		ooxmlmerge.PolicyKey(wordName("jc")):         attributePolicy(wordName("val")),
 		ooxmlmerge.PolicyKey(wordName("tblBorders")): tableBordersPolicy(),
+		ooxmlmerge.PolicyKey(wordName("tblLayout")):  attributePolicy(wordName("type")),
 		ooxmlmerge.PolicyKey(wordName("tblLook")):    attributePolicy(wordName("val")),
 	}
 	ranks := make(map[string]int, len(tablePropertyRanks))

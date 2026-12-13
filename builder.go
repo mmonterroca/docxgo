@@ -735,6 +735,21 @@ func (tb *TableBuilder) Style(style domain.TableStyle) *TableBuilder {
 	return tb
 }
 
+// Layout sets how the table's column widths are laid out
+// (domain.TableLayoutFixed or domain.TableLayoutAutofit).
+func (tb *TableBuilder) Layout(layout domain.TableLayout) *TableBuilder {
+	if tb.err != nil {
+		return tb
+	}
+
+	if err := tb.table.SetLayout(layout); err != nil {
+		tb.err = err
+		tb.parent.errors = append(tb.parent.errors, err)
+	}
+
+	return tb
+}
+
 // End returns to the DocumentBuilder.
 func (tb *TableBuilder) End() *DocumentBuilder {
 	return tb.parent

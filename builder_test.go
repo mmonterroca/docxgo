@@ -1956,3 +1956,29 @@ func TestWithoutBuilderOptions_NoRegression(t *testing.T) {
 		t.Errorf("expected default margins to stay %+v, got %+v", domain.DefaultMargins, got)
 	}
 }
+
+// TableBuilder.Layout sets the table layout, and it reaches document.xml.
+func TestTableBuilder_Layout(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddTable(1, 1).
+		Layout(domain.TableLayoutFixed).
+		Row(0).Cell(0).Text("Celda").End().End().
+		End()
+
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got := doc.Tables()[0].Layout(); got != domain.TableLayoutFixed {
+		t.Fatalf("Layout() = %v, want TableLayoutFixed", got)
+	}
+	if body := readZipPart(t, doc, "word/document.xml"); !strings.Contains(body, `<w:tblLayout w:type="fixed">`) {
+		t.Errorf("document.xml has no fixed w:tblLayout:\n%s", body)
+	}
+
+	bad := NewDocumentBuilder()
+	bad.AddTable(1, 1).Layout(domain.TableLayout(7)).End()
+	if _, err := bad.Build(); err == nil {
+		t.Error("Layout with an invalid value did not return an error")
+	}
+}

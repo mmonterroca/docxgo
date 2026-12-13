@@ -366,3 +366,26 @@ func TestTableCellAddTable_InvalidArguments(t *testing.T) {
 		})
 	}
 }
+
+// A new table is autofit, the schema default, and SetLayout rejects a value
+// outside TableLayout.
+func TestTableSetLayout(t *testing.T) {
+	table := newTestTable("tbl1", 1, 1)
+	if got := table.Layout(); got != domain.TableLayoutAutofit {
+		t.Fatalf("Layout() of a new table = %v, want TableLayoutAutofit", got)
+	}
+	if err := table.SetLayout(domain.TableLayoutFixed); err != nil {
+		t.Fatalf("SetLayout(TableLayoutFixed): %v", err)
+	}
+	if got := table.Layout(); got != domain.TableLayoutFixed {
+		t.Errorf("Layout() = %v, want TableLayoutFixed", got)
+	}
+	for _, bad := range []domain.TableLayout{-1, domain.TableLayoutFixed + 1} {
+		if err := table.SetLayout(bad); err == nil {
+			t.Errorf("SetLayout(%d) did not return an error", bad)
+		}
+	}
+	if got := table.Layout(); got != domain.TableLayoutFixed {
+		t.Errorf("a rejected SetLayout changed the layout to %v", got)
+	}
+}

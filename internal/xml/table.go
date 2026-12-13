@@ -19,7 +19,7 @@ type Table struct {
 // TableProperties represents w:tblPr element.
 //
 // Field order is the CT_TblPrBase sequence (tblStyle, tblW, jc, tblBorders,
-// tblLook) and is load-bearing: this package has no custom MarshalXML, so
+// tblLayout, tblLook) and is load-bearing: this package has no custom MarshalXML, so
 // struct order is document order, and CT_TblPrBase is an xsd:sequence -- a
 // misordered child is a schema error, not a cosmetic difference.
 type TableProperties struct {
@@ -28,7 +28,15 @@ type TableProperties struct {
 	Width   *TableWidth        `xml:"w:tblW,omitempty"`
 	Jc      *Justification     `xml:"w:jc,omitempty"`
 	Borders *TableLevelBorders `xml:"w:tblBorders,omitempty"`
-	Look    *TableLook         `xml:"w:tblLook,omitempty"`
+	// Layout goes after w:tblBorders and w:shd and before w:tblCellMar and
+	// w:tblLook, as CT_TblPrBase requires.
+	Layout *TableLayout `xml:"w:tblLayout,omitempty"`
+	Look   *TableLook   `xml:"w:tblLook,omitempty"`
+}
+
+// TableLayout represents w:tblLayout element.
+type TableLayout struct {
+	Type string `xml:"w:type,attr"`
 }
 
 // TableStyle represents w:tblStyle element.

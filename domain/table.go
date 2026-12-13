@@ -59,6 +59,15 @@ type Table interface {
 	// from "explicitly no border", and a border a table style would otherwise
 	// supply cannot be suppressed through this API.
 	SetBorders(borders TableLevelBorders) error
+
+	// Layout returns how the table's column widths are laid out
+	// (w:tblLayout).
+	Layout() TableLayout
+
+	// SetLayout sets how the table's column widths are laid out.
+	// TableLayoutFixed writes <w:tblLayout w:type="fixed"/>;
+	// TableLayoutAutofit, the default, writes nothing.
+	SetLayout(layout TableLayout) error
 }
 
 // TableRow represents a row in a table.
@@ -159,6 +168,23 @@ type TableWidth struct {
 	Type  WidthType
 	Value int
 }
+
+// TableLayout is the algorithm Word uses to lay out a table's column widths
+// (w:tblLayout, ST_TblLayoutType).
+type TableLayout int
+
+// Table layout constants.
+const (
+	// TableLayoutAutofit is the default: Word treats the tblW, tblGrid and
+	// tcW widths as preferences and adjusts them to the content. A word that
+	// cannot be broken widens its column, and the table can run past the
+	// margin. No w:tblLayout is written.
+	TableLayoutAutofit TableLayout = iota
+	// TableLayoutFixed uses the widths as written: content does not change
+	// the column widths, and whatever does not fit on a line wraps inside
+	// its column. Writes <w:tblLayout w:type="fixed"/>.
+	TableLayoutFixed
+)
 
 // WidthType defines how table/cell width is calculated.
 type WidthType int
