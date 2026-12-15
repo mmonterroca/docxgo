@@ -17,19 +17,20 @@ jobs:
     name: Lint, Build and Test
     runs-on: ubuntu-latest
     steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.23.x'
+          go-version-file: .github/go-version
+          check-latest: true
           cache: false  # No external dependencies, so no need to cache
-
-      - name: Check out code
-        uses: actions/checkout@v4
 
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.5.0
+          version: v2.16.0
           args: --timeout=5m
 
       - name: Check formatting
@@ -43,6 +44,11 @@ jobs:
 
       - name: Get dependencies
         run: go mod download
+
+      - name: Check for vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          govulncheck ./...
 
       - name: Build
         run: go build -v ./...
@@ -67,7 +73,8 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.23.x'
+          go-version-file: .github/go-version
+          check-latest: true
           cache: false
 
       - uses: actions/setup-node@v4
