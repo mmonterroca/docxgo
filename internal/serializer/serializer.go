@@ -1695,7 +1695,6 @@ func (s *DocumentSerializer) SerializeAppProperties(doc domain.Document) *xml.Ap
 		DocSecurity: 0,
 		Lines:       0,
 		Paragraphs:  len(doc.Paragraphs()),
-		Company:     "Misael Monterroca",
 	}
 }
 
