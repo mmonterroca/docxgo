@@ -24,6 +24,8 @@ Since v2.7.0 it also ships a JSON-RPC command-line interface and a Node.js wrapp
 
 **Status:** v2.18.0 · Production-ready · Requires Go 1.23+ (no external C dependencies; runs on Linux, macOS, Windows). See the [CHANGELOG](CHANGELOG.md) for version history.
 
+Go 1.23 is the library compatibility minimum. Build applications and the CLI with a supported Go release and its current security patches. Go 1.27.5 addresses the XML decoding vulnerability. See the [Go support policy](https://go.dev/doc/devel/release#policy) and [GO-2026-6088](https://pkg.go.dev/vuln/GO-2026-6088).
+
 ---
 
 ## Installation

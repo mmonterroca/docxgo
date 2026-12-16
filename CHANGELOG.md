@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Security
+
+- **CI and future distributed CLI binaries use a patched Go toolchain.** The build workflows now select Go 1.27.5 or a newer 1.27 patch, fixing a reachable standard-library vulnerability in `encoding/xml`. CI and release tests now run `govulncheck ./...`. The library's minimum Go version remains 1.23. Applications consuming it should build with a supported, patched Go release. See [GO-2026-6088](https://pkg.go.dev/vuln/GO-2026-6088).
+
 ### Added
 
 - **Fixed table layout (`w:tblLayout`).** `Table.SetLayout(domain.TableLayoutFixed)` writes `<w:tblLayout w:type="fixed"/>` in `w:tblPr`, after `w:tblBorders` and before `w:tblLook`, as CT_TblPrBase requires; `Table.Layout()` reads it back, and `TableBuilder.Layout` is the builder entry point. With a fixed layout Word uses the widths in `w:tblW`, `w:tblGrid` and `w:tcW` as written and wraps what does not fit inside its column. With the default autofit layout a word that cannot be broken (a URL, a long identifier) widens its column, and the table can run past the right margin. `TableLayoutAutofit`, the zero value, writes nothing, so tables that never call `SetLayout` are written exactly as before. Opening a document hydrates a fixed `w:tblLayout`, so an edited fixed table stays fixed when saved; an explicit `w:type="autofit"` leaves the model at its default, and in the document body (`word/document.xml`) the source element is kept byte-for-byte. In the document body, changing the layout of a table read from a file inserts, updates or removes the element in its schema position and keeps children the model does not know, such as `w:tblCellMar`. `Layout()` reports direct formatting only, and since autofit writes nothing, `SetLayout(domain.TableLayoutAutofit)` cannot override a table style that defines a fixed layout.
