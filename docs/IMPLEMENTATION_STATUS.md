@@ -1,7 +1,7 @@
 # docxgo v2 Implementation Status
 
 **Last Updated**: December 2026
-**Version**: 2.18.0 (Stable)
+**Version**: 2.19.0 (Stable)
 
 This document tracks the implementation status of all v2 features, helping developers understand what's available, what's in progress, and what's planned.
 
@@ -48,6 +48,7 @@ All development phases have been completed. The library has gone through multipl
 | v2.16.0     | Nov 2026 | `Document.RemoveBlock` removes top-level paragraphs and tables with a lossless round trip, whitespace-only runs kept on read under `xml:space="preserve"` (#124-#127, contributed by @coffee-realist) |
 | v2.17.0     | Dec 2026 | Security release: resource limits when opening documents (ZIP decompression, XML elements, attributes and nesting depth) with `OpenOption`s to adjust them, linear-time reconstruction and text parsing, bounded namespace copying on save, `paragraph.remove`/`table.remove` RPC methods |
 | v2.18.0     | Dec 2026 | Bulleted and numbered lists: `Document.NewList`, `NumberingReference.AtLevel`, builder `ListItem`, CLI/RPC `list` content item and Node.js `addList`, with `numbering.xml` written or merged into an existing part (#136) |
+| v2.19.0     | Dec 2026 | Reading lists back: `Document.ListItems` and `Document.ListLevel` with the labels Word shows, including style-inherited numbering, CLI `paragraph.list` list info; fixed table layout (`Table.SetLayout`); `docProps/app.xml` no longer carries a fixed `Company`; patched Go toolchain for CI and release binaries (#136) |
 
 ---
 
