@@ -80,9 +80,6 @@ func readLevel(elem *Element) *listnum.Level {
 	if legal := findWordChild(elem, "isLgl"); legal != nil {
 		lvl.Legal = onOffValue(legal)
 	}
-	if ps := findWordChild(elem, "pStyle"); ps != nil {
-		lvl.PStyle, _ = getWordAttr(ps, "val")
-	}
 	return lvl
 }
 
@@ -144,7 +141,7 @@ func readStyleNumbering(model *listnum.Model, styles *Element) {
 				style.NumID, style.HasNum = v, true
 			}
 			if v, ok := childWordIntVal(numPr, "ilvl"); ok {
-				style.Level, style.HasLevel = v, true
+				style.Level = v
 			}
 		}
 		model.Styles[id] = style

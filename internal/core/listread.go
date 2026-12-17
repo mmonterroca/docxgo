@@ -123,6 +123,11 @@ func listItemFor(p domain.Paragraph, model *listnum.Model, counter *listnum.Coun
 		if !ok {
 			return domain.ListItem{}, false
 		}
+		if lp, ok := p.(interface{ StyleListLevel() (int, bool) }); ok {
+			if own, set := lp.StyleListLevel(); set {
+				level = own
+			}
+		}
 		ref = domain.NumberingReference{ID: numID, Level: level}
 		fromStyle = true
 	}

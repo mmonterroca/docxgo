@@ -26,8 +26,7 @@ type Level struct {
 	// level advances, 0 never restarts it, and k restarts it only when a
 	// level shallower than k (1-based) advances.
 	Restart *int
-	Legal   bool   // w:isLgl: render every referenced level as decimal
-	PStyle  string // w:pStyle: the paragraph style tied to this level
+	Legal   bool // w:isLgl: render every referenced level as decimal
 }
 
 // Abstract is a w:abstractNum.
@@ -50,11 +49,10 @@ type Num struct {
 
 // Style is the part of a w:style that matters for numbering.
 type Style struct {
-	BasedOn  string
-	NumID    int
-	HasNum   bool // the style's pPr has a numPr with a numId
-	Level    int
-	HasLevel bool // that numPr has an ilvl
+	BasedOn string
+	NumID   int
+	HasNum  bool // the style's pPr has a numPr with a numId
+	Level   int  // that numPr's ilvl, 0 when absent
 }
 
 // Model holds the list definitions of a document.
@@ -180,35 +178,12 @@ func (m *Model) StyleNumbering(styleID string) (numID, level int, ok bool) {
 			if style.NumID == 0 {
 				return 0, 0, false
 			}
-			if lvl, found := m.levelForStyle(style.NumID, styleID); found {
-				return style.NumID, lvl, true
-			}
-			if current != styleID {
-				if lvl, found := m.levelForStyle(style.NumID, current); found {
-					return style.NumID, lvl, true
-				}
-			}
-			if style.HasLevel {
-				return style.NumID, style.Level, true
-			}
-			return style.NumID, 0, true
+			// Word takes the level from the style's ilvl, 0 when absent.
+			// It ignores the w:pStyle link on the level for this, even
+			// though ECMA-376 17.9.23 gives that link precedence.
+			return style.NumID, style.Level, true
 		}
 		current = style.BasedOn
 	}
 	return 0, 0, false
-}
-
-// levelForStyle finds the level of a num tied to styleID through w:pStyle,
-// which is how numbered headings pick their level. ECMA-376 (17.9.23) gives
-// that link precedence over the ilvl in the style's numPr.
-func (m *Model) levelForStyle(numID int, styleID string) (int, bool) {
-	if styleID == "" {
-		return 0, false
-	}
-	for lvl := 0; lvl <= MaxLevel; lvl++ {
-		if def, ok := m.LevelOf(numID, lvl); ok && def.PStyle == styleID {
-			return lvl, true
-		}
-	}
-	return 0, false
 }

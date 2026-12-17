@@ -412,7 +412,7 @@ All development phases have been completed. The library has gone through multipl
 
 - Number formats other than decimal, zero-padded decimal, Roman numerals, letters and English ordinals (`1st`) fall back to decimal; picture bullets are reported by their text only
 - Paragraphs in headers, footers, footnotes, text boxes and content controls are not counted, so a list that continues through one of them is numbered as if it did not
-- A paragraph that sets only its level (`ilvl` without `numId`) on top of its style's numbering is read with the style's level
+- Like Word, the level of numbering that comes from a paragraph style is the style's `ilvl`; the `pStyle` link on a list level is not used to pick it
 
 **Note**: `Paragraph.Text()` does not include the number or bullet; use `ListItems()` for the label.
 

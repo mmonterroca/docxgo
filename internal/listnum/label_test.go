@@ -202,18 +202,13 @@ func TestNumStyleLinkCycle(t *testing.T) {
 
 func TestStyleNumbering(t *testing.T) {
 	m := NewModel()
-	abs := outline()
-	abs.Levels[1].PStyle = "Heading2"
-	m.Abstracts[0] = abs
+	m.Abstracts[0] = outline()
 	m.Nums[4] = &Num{AbstractID: 0}
 	m.DefaultParagraphStyle = "Normal"
 	m.Styles["Normal"] = &Style{}
 	m.Styles["ListNumber"] = &Style{BasedOn: "Normal", NumID: 4, HasNum: true}
-	m.Styles["ListNumber2"] = &Style{BasedOn: "ListNumber", NumID: 4, HasNum: true, Level: 1, HasLevel: true}
-	m.Styles["Inherits"] = &Style{BasedOn: "ListNumber"}
-	m.Styles["Heading2"] = &Style{NumID: 4, HasNum: true}
-	m.Styles["Heading2Level0"] = &Style{NumID: 4, HasNum: true, HasLevel: true}
-	m.Styles["Heading2Child"] = &Style{BasedOn: "Heading2"}
+	m.Styles["ListNumber2"] = &Style{BasedOn: "ListNumber", NumID: 4, HasNum: true, Level: 1}
+	m.Styles["Inherits"] = &Style{BasedOn: "ListNumber2"}
 	m.Styles["Off"] = &Style{BasedOn: "ListNumber", HasNum: true, NumID: 0}
 	m.Styles["LoopA"] = &Style{BasedOn: "LoopB"}
 	m.Styles["LoopB"] = &Style{BasedOn: "LoopA"}
@@ -225,10 +220,7 @@ func TestStyleNumbering(t *testing.T) {
 	}{
 		{"ListNumber", 4, 0, true},
 		{"ListNumber2", 4, 1, true},
-		{"Inherits", 4, 0, true},
-		{"Heading2", 4, 1, true},
-		{"Heading2Child", 4, 1, true},
-		{"Heading2Level0", 4, 0, true},
+		{"Inherits", 4, 1, true},
 		{"Off", 0, 0, false},
 		{"", 0, 0, false},
 		{"Missing", 0, 0, false},
@@ -239,6 +231,11 @@ func TestStyleNumbering(t *testing.T) {
 		if num != tc.num || level != tc.level || ok != tc.ok {
 			t.Errorf("StyleNumbering(%q) = %d, %d, %v; want %d, %d, %v", tc.style, num, level, ok, tc.num, tc.level, tc.ok)
 		}
+	}
+
+	m.Styles["Normal"] = &Style{HasNum: true, NumID: 4, Level: 2}
+	if num, level, ok := m.StyleNumbering(""); !ok || num != 4 || level != 2 {
+		t.Errorf("default style numbering = %d, %d, %v", num, level, ok)
 	}
 }
 

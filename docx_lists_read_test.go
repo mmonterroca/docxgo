@@ -101,9 +101,8 @@ func assertListRows(t *testing.T, got, want []listRow) {
 	}
 }
 
-// fixtureRows are the list items of testdata/lists, in document order. The
-// labels match LibreOffice's rendering of the same file, except that
-// LibreOffice ignores the w:pStyle link that puts "heading 2" on level 1.
+// fixtureRows are the list items of testdata/lists, in document order; see
+// testdata/lists/README.md for how the labels were checked.
 var fixtureRows = []listRow{
 	{"Heading one", "I.", 4, 0, true},
 	{"Section one one", "1.1", 4, 1, true},
@@ -118,6 +117,8 @@ var fixtureRows = []listRow{
 	{"Continues shared sequence", "2.", 1, 0, false},
 	{"Styled item", "5)", 3, 0, true},
 	{"Styled item two", "6)", 3, 0, true},
+	{"Styled item, level set on the paragraph", "a.", 3, 1, true},
+	{"Styled item three", "7)", 3, 0, true},
 	{"Bullet", "•", 6, 0, false},
 	{"Sub bullet", "o", 6, 1, false},
 	{"Heading two", "II.", 4, 0, true},
@@ -131,8 +132,8 @@ func TestListItems_WordFeatures(t *testing.T) {
 	assertListRows(t, listRows(doc), fixtureRows)
 
 	items := doc.ListItems()
-	if !items[13].Level.IsBullet() || items[13].Level.Text != "\uF0B7" {
-		t.Errorf("bullet level = %+v", items[13].Level)
+	if !items[15].Level.IsBullet() || items[15].Level.Text != "\uF0B7" {
+		t.Errorf("bullet level = %+v", items[15].Level)
 	}
 	if items[0].Level != (domain.ListLevel{Format: "upperRoman", Text: "%1.", Start: 1}) {
 		t.Errorf("heading level = %+v", items[0].Level)

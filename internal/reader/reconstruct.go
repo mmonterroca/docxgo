@@ -910,6 +910,16 @@ func applyParagraphNumbering(para domain.Paragraph, props *Element) error {
 
 	if !foundID {
 		para.ClearNumbering()
+		// An ilvl alone moves the paragraph within its style's list.
+		if ilvl := findWordChild(numPr, "ilvl"); ilvl != nil {
+			if val, ok := getWordAttr(ilvl, "val"); ok {
+				if lvl, err := strconv.Atoi(val); err == nil {
+					if setter, ok := para.(interface{ SetStyleListLevel(int) }); ok {
+						setter.SetStyleListLevel(lvl)
+					}
+				}
+			}
+		}
 		return nil
 	}
 
