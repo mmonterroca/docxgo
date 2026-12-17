@@ -113,6 +113,15 @@ var (
 	decimalFormats = []string{"decimal", "lowerLetter", "lowerRoman"}
 )
 
+// generatedLevel returns the number format and text pattern NewList writes
+// for a level, so that writing and reading back agree.
+func generatedLevel(kind domain.ListKind, lvl int) (numFmt, text string) {
+	if kind == domain.ListDecimal {
+		return decimalFormats[lvl%len(decimalFormats)], "%" + strconv.Itoa(lvl+1) + "."
+	}
+	return "bullet", bulletGlyphs[lvl%len(bulletGlyphs)]
+}
+
 // writeAbstractNum writes one abstractNum with all nine levels. nsDecl, when
 // non-empty, binds the w prefix on the element itself; strict selects the
 // Strict spelling of the indentation attributes.
@@ -126,11 +135,7 @@ func writeAbstractNum(buf *bytes.Buffer, def listDefinition, nsDecl string, stri
 		leftAttr = "start"
 	}
 	for lvl := domain.NumberingLevelMin; lvl <= domain.NumberingLevelMax; lvl++ {
-		numFmt, text := "bullet", bulletGlyphs[lvl%len(bulletGlyphs)]
-		if def.kind == domain.ListDecimal {
-			numFmt = decimalFormats[lvl%len(decimalFormats)]
-			text = "%" + strconv.Itoa(lvl+1) + "."
-		}
+		numFmt, text := generatedLevel(def.kind, lvl)
 		fmt.Fprintf(buf, `<w:lvl w:ilvl="%d">`, lvl)
 		buf.WriteString(`<w:start w:val="1"/>`)
 		fmt.Fprintf(buf, `<w:numFmt w:val="%s"/>`, numFmt)

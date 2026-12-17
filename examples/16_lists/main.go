@@ -13,6 +13,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"strings"
 
 	docx "github.com/mmonterroca/docxgo/v2"
 	"github.com/mmonterroca/docxgo/v2/domain"
@@ -80,6 +81,14 @@ func main() {
 		log.Fatalf("save modified: %v", err)
 	}
 	fmt.Printf("✅ Created %s\n", modifiedFile)
+
+	// ListItems reads the lists back with the label Word shows for each
+	// item. It works the same on documents written by Word.
+	fmt.Println("\nList items in", modifiedFile)
+	for _, item := range opened.ListItems() {
+		indent := strings.Repeat("  ", item.Numbering.Level)
+		fmt.Printf("  %s%s %s\n", indent, item.Label, item.Paragraph.Text())
+	}
 }
 
 func addItem(doc domain.Document, list domain.NumberingReference, text string) {

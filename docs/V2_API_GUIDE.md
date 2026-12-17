@@ -381,7 +381,20 @@ nested, _ := doc.AddParagraph()
 nested.SetNumbering(bullets.AtLevel(1))
 ```
 
-Bullets cycle •, ◦ and ▪ by level; numbers cycle 1., a. and i. Lists also work on a document opened with `OpenDocument`: the new definition is appended to its `numbering.xml` and the existing ones are left as they were. Custom formats, heading numbering ("1.1") and list styles are not supported yet; see `examples/16_lists`.
+Bullets cycle •, ◦ and ▪ by level; numbers cycle 1., a. and i. Lists also work on a document opened with `OpenDocument`: the new definition is appended to its `numbering.xml` and the existing ones are left as they were. `NewList` does not create custom formats, numbered headings or list styles; see `examples/16_lists`.
+
+#### Reading lists
+
+`ListItems` returns the paragraphs Word shows as list items, in document order, with the label Word puts in front of each one. It reads the lists of any document, including those written by Word: lists that share a definition, restarts, multi-level labels such as "1.2.", and numbering that comes from a paragraph style such as "List Number" or a numbered heading.
+
+```go
+for _, item := range doc.ListItems() {
+    indent := strings.Repeat("  ", item.Numbering.Level)
+    fmt.Printf("%s%s %s\n", indent, item.Label, item.Paragraph.Text())
+}
+```
+
+Each item carries the list and level (`Numbering`), whether that numbering comes from the paragraph's style (`FromStyle`) and the level's definition (`Level`, with `Format`, `Text` and `Start`; `Level.IsBullet()` tells bullets from numbers). `ListLevel(ref)` returns the definition of any level without walking the document. `ListItems` computes every label in one pass, so call it once rather than once per paragraph. Paragraphs inside tables count; headers, footers and content outside `Blocks()` do not.
 
 ---
 

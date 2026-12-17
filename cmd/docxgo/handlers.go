@@ -996,6 +996,10 @@ func (s *server) handleParagraphList(req *Request) Response {
 	}
 
 	paragraphs := doc.Paragraphs()
+	listItems := make(map[domain.Paragraph]domain.ListItem)
+	for _, li := range doc.ListItems() {
+		listItems[li.Paragraph] = li
+	}
 	items := make([]map[string]interface{}, 0, len(paragraphs))
 	for i, p := range paragraphs {
 		item := map[string]interface{}{
@@ -1004,6 +1008,15 @@ func (s *server) handleParagraphList(req *Request) Response {
 		}
 		if s := p.Style(); s != nil && s.Name() != "" {
 			item["style"] = s.Name()
+		}
+		if li, ok := listItems[p]; ok {
+			item["list"] = map[string]interface{}{
+				"numId":     li.Numbering.ID,
+				"level":     li.Numbering.Level,
+				"format":    li.Level.Format,
+				"label":     li.Label,
+				"fromStyle": li.FromStyle,
+			}
 		}
 		items = append(items, item)
 	}

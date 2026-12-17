@@ -248,6 +248,47 @@ func (k ListKind) String() string {
 	}
 }
 
+// ListLevel is one level of a list definition, as read from
+// word/numbering.xml or created with Document.NewList.
+type ListLevel struct {
+	// Format is the level's number format as Word names it (w:numFmt):
+	// "bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman",
+	// "upperRoman", "none" and so on.
+	Format string
+	// Text is the level's text pattern (w:lvlText). In a numbered level,
+	// %1 to %9 stand for the current number of levels 0 to 8, as in "%1."
+	// or "%1.%2."; in a bulleted level it is the bullet itself.
+	Text string
+	// Start is the number the level starts at.
+	Start int
+}
+
+// IsBullet reports whether the level is bulleted rather than numbered.
+func (l ListLevel) IsBullet() bool {
+	return l.Format == "bullet"
+}
+
+// ListItem is a paragraph that Word shows as a list item, with the label
+// Word puts in front of it.
+type ListItem struct {
+	// Paragraph is the list item.
+	Paragraph Paragraph
+	// Numbering is the list and level the item belongs to. It is the
+	// paragraph's own numbering or, when FromStyle is true, the numbering
+	// its paragraph style carries.
+	Numbering NumberingReference
+	// FromStyle reports whether the numbering comes from the paragraph's
+	// style (for example "List Number" or a numbered heading) rather than
+	// from the paragraph itself.
+	FromStyle bool
+	// Level is the definition of the item's level.
+	Level ListLevel
+	// Label is the text Word shows before the item, such as "3.", "b)",
+	// "1.2." or "•". Symbol and Wingdings bullets are returned as the
+	// characters they display.
+	Label string
+}
+
 // Numbering level bounds supported by Word numbering definitions.
 const (
 	NumberingLevelMin = 0

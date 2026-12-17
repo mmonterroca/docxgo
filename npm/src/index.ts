@@ -99,6 +99,7 @@ export type {
   OkResult,
   IndexResult,
   ParagraphInfo,
+  ParagraphListInfo,
   ParagraphListResult,
   TableInfo,
   TableListResult,

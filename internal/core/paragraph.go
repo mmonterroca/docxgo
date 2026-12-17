@@ -59,6 +59,7 @@ type paragraph struct {
 	indentFirstLineSet bool
 	indentHangingSet   bool
 	numbering          *domain.NumberingReference
+	styleListLevel     *int // ilvl read from a numPr without numId; see SetStyleListLevel
 	borders            domain.ParagraphBorders
 	// shading/shadingSet: domain.Color's zero value is black, so the flag
 	// is what tells "never shaded" apart from an explicit black fill.
@@ -688,6 +689,24 @@ func (p *paragraph) SetNumbering(ref domain.NumberingReference) error {
 	copyRef := ref
 	p.numbering = &copyRef
 	return nil
+}
+
+// SetStyleListLevel records the level of a numPr that has an ilvl but no
+// numId: the paragraph keeps its style's list but at this level. It only
+// affects Document.ListItems; the serializer does not write it.
+func (p *paragraph) SetStyleListLevel(level int) {
+	if p == nil || level < domain.NumberingLevelMin || level > domain.NumberingLevelMax {
+		return
+	}
+	p.styleListLevel = &level
+}
+
+// StyleListLevel returns the level recorded by SetStyleListLevel.
+func (p *paragraph) StyleListLevel() (int, bool) {
+	if p == nil || p.styleListLevel == nil {
+		return 0, false
+	}
+	return *p.styleListLevel, true
 }
 
 // ClearNumbering removes any numbering reference from the paragraph.

@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/mmonterroca/docxgo/v2/domain"
+	"github.com/mmonterroca/docxgo/v2/internal/listnum"
 	"github.com/mmonterroca/docxgo/v2/internal/manager"
 	"github.com/mmonterroca/docxgo/v2/internal/serializer"
 	"github.com/mmonterroca/docxgo/v2/internal/writer"
@@ -60,6 +61,7 @@ type document struct {
 	listIDsSeeded   bool
 	nextAbstractID  int
 	nextNumID       int
+	listModel       *listnum.Model // list definitions read from the source file
 	backgroundColor *domain.Color
 	language        *domain.Language
 	defaultFont     *string

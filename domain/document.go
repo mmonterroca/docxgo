@@ -94,6 +94,20 @@ type Document interface {
 	// any, and the definitions already there are left as they were.
 	NewList(kind ListKind) (NumberingReference, error)
 
+	// ListLevel returns the definition of one level of a list: its number
+	// format, text pattern and start value, with the list's overrides
+	// applied. It covers lists read from the file and lists added with
+	// NewList, and reports false when the list or level is not defined.
+	ListLevel(ref NumberingReference) (ListLevel, bool)
+
+	// ListItems returns the body paragraphs Word shows as list items, in
+	// document order, each with the label Word puts in front of it. It counts
+	// paragraphs inside tables, follows numbering that comes from paragraph
+	// styles, and computes every label in one pass over the document, so
+	// call it once rather than once per paragraph. Headers, footers and
+	// content outside Blocks() are not included.
+	ListItems() []ListItem
+
 	// AddPageBreak adds a page break to the document.
 	// Creates a new paragraph with a page break run.
 	AddPageBreak() error

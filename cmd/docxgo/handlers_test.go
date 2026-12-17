@@ -3071,6 +3071,9 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	if !result["lists"] {
 		t.Error("expected lists capability to be true")
 	}
+	if !result["listRead"] {
+		t.Error("expected listRead capability to be true")
+	}
 }
 
 // ─── System batch tests ──────────────────────────────────────────────────────
@@ -3922,6 +3925,58 @@ func TestHandleCreate_ListContent(t *testing.T) {
 	}
 	if paras[2].Text() != "bullet" {
 		t.Errorf("third item text = %q", paras[2].Text())
+	}
+}
+
+func TestHandleParagraphList_ReportsListItems(t *testing.T) {
+	s := newServer()
+	resp := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{
+		"content": []interface{}{
+			map[string]interface{}{"type": "paragraph", "text": "intro"},
+			map[string]interface{}{
+				"type": "list",
+				"kind": "decimal",
+				"items": []interface{}{
+					map[string]interface{}{"text": "first"},
+					map[string]interface{}{"text": "nested", "level": 1},
+					map[string]interface{}{"text": "second"},
+				},
+			},
+		},
+		"output": "buffer",
+	}))
+	if resp.Error != nil {
+		t.Fatalf("unexpected error: %+v", resp.Error)
+	}
+	docID := resp.Result.(map[string]interface{})["documentId"].(string)
+
+	listResp := s.dispatch(makeRequest(2, "paragraph.list", map[string]interface{}{"documentId": docID}))
+	if listResp.Error != nil {
+		t.Fatalf("paragraph.list: %+v", listResp.Error)
+	}
+	paras := listResp.Result.(map[string]interface{})["paragraphs"].([]map[string]interface{})
+	if len(paras) != 4 {
+		t.Fatalf("got %d paragraphs, want 4", len(paras))
+	}
+	if _, ok := paras[0]["list"]; ok {
+		t.Error("plain paragraph reported as a list item")
+	}
+	wantLabels := []string{"1.", "a.", "2."}
+	for i, want := range wantLabels {
+		info, ok := paras[i+1]["list"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("paragraph %d has no list info: %+v", i+1, paras[i+1])
+		}
+		if info["label"] != want {
+			t.Errorf("paragraph %d label = %v, want %q", i+1, info["label"], want)
+		}
+		if info["fromStyle"] != false {
+			t.Errorf("paragraph %d fromStyle = %v", i+1, info["fromStyle"])
+		}
+	}
+	nested := paras[2]["list"].(map[string]interface{})
+	if nested["level"] != 1 || nested["format"] != "lowerLetter" {
+		t.Errorf("nested item = %+v", nested)
 	}
 }
 
