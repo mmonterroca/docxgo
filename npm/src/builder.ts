@@ -427,7 +427,8 @@ export class DocumentBuilder {
   }
 
   /**
-   * List all paragraphs in the currently opened document.
+   * List all paragraphs in the currently opened document. List items carry
+   * a `list` field with their list, level, format and label.
    */
   async listParagraphs(): Promise<ParagraphListResult> {
     this.requireDocumentId();

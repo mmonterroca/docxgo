@@ -92,6 +92,7 @@ func capabilitiesMap() map[string]bool {
 		"removeBlock":   true,
 		"openLimits":    true,
 		"lists":         true,
+		"listRead":      true,
 		"streaming":     false,
 		"partialUpdate": false,
 	}

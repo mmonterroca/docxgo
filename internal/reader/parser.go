@@ -27,8 +27,11 @@ type ParsedPackage struct {
 
 	DocumentTree *Element
 	StylesTree   *Element
-	HeaderTrees  map[string]*Element
-	FooterTrees  map[string]*Element
+	// NumberingTree is word/numbering.xml, or nil when the part is missing
+	// or is not well-formed XML; the part's bytes are kept either way.
+	NumberingTree *Element
+	HeaderTrees   map[string]*Element
+	FooterTrees   map[string]*Element
 
 	RootRelationships     *xmlstructs.Relationships
 	DocumentRelationships *xmlstructs.Relationships
@@ -110,6 +113,20 @@ func ParsePackageWithLimits(pkg *Package, limits Limits) (*ParsedPackage, error)
 			return nil, xmlPartError(constants.PathStyles, err)
 		}
 		parsed.StylesTree = stylesTree
+	}
+
+	if len(pkg.Numbering) > 0 {
+		// A numbering part that does not parse only costs the list
+		// definitions; the document still opens and the bytes are written
+		// back unchanged, as before list definitions were read. Limits
+		// still apply.
+		numberingTree, err := parseXMLTree(pkg.Numbering, budget)
+		switch {
+		case err == nil:
+			parsed.NumberingTree = numberingTree
+		case isLimitError(err):
+			return nil, xmlPartError(constants.PathNumbering, err)
+		}
 	}
 
 	if len(pkg.CoreProperties) > 0 {

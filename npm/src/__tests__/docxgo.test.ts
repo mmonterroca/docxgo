@@ -447,6 +447,14 @@ describe('DocumentBuilder', () => {
     const info = await doc.inspect();
     assert.deepEqual(info.text, ['Fruit', 'Apples', 'First', 'Second']);
 
+    const listed = await doc.listParagraphs();
+    assert.deepEqual(
+      listed.paragraphs.map((p) => p.list?.label),
+      ['•', '◦', '1.', '2.'],
+    );
+    assert.equal(listed.paragraphs[2].list?.format, 'decimal');
+    assert.equal(listed.paragraphs[1].list?.level, 1);
+
     const saved = await doc.saveToBuffer();
     const docx = Buffer.from(saved.data, 'base64');
     assert.ok(docx.includes(Buffer.from('word/numbering.xml')), 'package has numbering.xml');

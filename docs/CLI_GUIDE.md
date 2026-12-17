@@ -233,6 +233,7 @@ Returns a map of supported features for the current binary.
   "removeBlock": true,
   "openLimits": true,
   "lists": true,
+  "listRead": true,
   "streaming": false,
   "partialUpdate": false
 }
@@ -764,7 +765,7 @@ Adds a single paragraph to an existing document. Supports the same paragraph pro
 
 ### paragraph.list
 
-Lists all paragraphs in a document with their text and style.
+Lists all paragraphs in a document with their text and style. A paragraph that Word shows as a list item also carries `list`: the list (`numId`) and `level` it belongs to, the level's number `format` (`bullet`, `decimal`, `lowerLetter`, ...), the `label` Word puts in front of it (`"3."`, `"1.2."`, `"•"`), and `fromStyle`, which is `true` when the numbering comes from the paragraph's style (for example "List Number" or a numbered heading). Labels count list items inside tables too. Binaries that report `listRead: true` in `system.capabilities` include this field.
 
 **Params:**
 
@@ -780,7 +781,11 @@ Lists all paragraphs in a document with their text and style.
   "paragraphs": [
     { "index": 0, "text": "Introduction", "style": "Heading1" },
     { "index": 1, "text": "Some body text." },
-    { "index": 2, "text": "" }
+    {
+      "index": 2,
+      "text": "Install the binary",
+      "list": { "numId": 3, "level": 0, "format": "decimal", "label": "1.", "fromStyle": false }
+    }
   ]
 }
 ```

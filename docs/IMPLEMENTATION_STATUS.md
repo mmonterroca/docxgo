@@ -89,6 +89,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Page breaks
 - ✅ Hyperlinks
 - ✅ Bulleted and numbered lists (`Document.NewList`, `Paragraph.SetNumbering`, nine levels, each list restarts at 1, also on documents opened from a file)
+- ✅ Reading list labels (`Document.ListItems`, `Document.ListLevel`): shared and restarted lists, multi-level labels, numbering from paragraph styles and numbered headings
 
 ### Tables
 
@@ -402,13 +403,18 @@ All development phases have been completed. The library has gone through multipl
 **Limitation**: `NewList` offers two fixed formats, bullets (•, ◦, ▪) and decimal numbering (1., a., i.). Not supported yet:
 
 - Custom glyphs, picture bullets, fonts or indentation per level
-- Numbering linked to headings ("1.1", "1.1.1") and list styles
+- Creating numbering linked to headings ("1.1", "1.1.1") and list styles (reading them is supported)
 - Continuing a list after an unrelated paragraph with a new `NewList` call (reuse the same reference instead)
-- Reading which format an existing list uses: `Paragraph.Numbering()` returns only its id and level
 - Lists in header and footer content sent through the CLI
 - Removing definitions left unused after their paragraphs are removed
 
-**Note**: `Paragraph.Text()` does not include the number or bullet, because Word computes it when it lays out the document.
+**Reading lists**: `Document.ListItems()` computes the label Word shows for each list item, and `Document.ListLevel(ref)` returns a level's definition. Known gaps:
+
+- Number formats other than decimal, zero-padded decimal, Roman numerals, letters and English ordinals (`1st`) fall back to decimal; picture bullets are reported by their text only
+- Paragraphs in headers, footers, footnotes, text boxes and content controls are not counted, so a list that continues through one of them is numbered as if it did not
+- A paragraph that sets only its level (`ilvl` without `numId`) on top of its style's numbering is read with the style's level
+
+**Note**: `Paragraph.Text()` does not include the number or bullet; use `ListItems()` for the label.
 
 ---
 

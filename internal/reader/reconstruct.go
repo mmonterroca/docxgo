@@ -16,6 +16,7 @@ import (
 
 	"github.com/mmonterroca/docxgo/v2/domain"
 	"github.com/mmonterroca/docxgo/v2/internal/core"
+	"github.com/mmonterroca/docxgo/v2/internal/listnum"
 	xmlstructs "github.com/mmonterroca/docxgo/v2/internal/xml"
 	pkgcolor "github.com/mmonterroca/docxgo/v2/pkg/color"
 	"github.com/mmonterroca/docxgo/v2/pkg/constants"
@@ -117,6 +118,12 @@ func ReconstructDocument(parsed *ParsedPackage) (domain.Document, error) {
 	} else if len(parsed.Numbering) > 0 {
 		if setter, ok := doc.(interface{ SetNumberingPart([]byte, string) }); ok {
 			setter.SetNumberingPart(parsed.Numbering, constants.PathNumbering)
+		}
+	}
+
+	if parsed.NumberingTree != nil {
+		if setter, ok := doc.(interface{ SetListModel(*listnum.Model) }); ok {
+			setter.SetListModel(buildListModel(parsed.NumberingTree, parsed.StylesTree))
 		}
 	}
 

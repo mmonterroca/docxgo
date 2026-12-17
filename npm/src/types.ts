@@ -498,10 +498,26 @@ export interface IndexResult {
   index: number;
 }
 
+/** List membership of a paragraph, as reported by paragraph.list. */
+export interface ParagraphListInfo {
+  /** The list (w:numId) the paragraph belongs to. */
+  numId: number;
+  /** The paragraph's level in the list, 0-8. */
+  level: number;
+  /** The level's number format as Word names it: "bullet", "decimal", "lowerLetter", ... */
+  format: string;
+  /** The text Word shows before the paragraph, such as "3.", "1.2." or "•". */
+  label: string;
+  /** True when the numbering comes from the paragraph's style, e.g. "List Number". */
+  fromStyle: boolean;
+}
+
 export interface ParagraphInfo {
   index: number;
   text: string;
   style?: string;
+  /** Present only when the paragraph is a list item. Requires `listRead` in `system.capabilities`. */
+  list?: ParagraphListInfo;
 }
 
 export interface ParagraphListResult {

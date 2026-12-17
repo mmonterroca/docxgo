@@ -237,7 +237,7 @@ new DocumentBuilder(options?: DocumentBuilderOptions)
 | `saveToBuffer()` | `BufferResult` | Save as base64 |
 | `inspect()` | `InspectResult` | Get document metadata & structure |
 | `validate()` | `ValidateResult` | Validate document structure |
-| `listParagraphs()` | `ParagraphListResult` | List all paragraphs |
+| `listParagraphs()` | `ParagraphListResult` | List all paragraphs; list items include `list` with their level, format and label (`"1."`, `"•"`) |
 | `listTables()` | `TableListResult` | List all tables |
 | `closeDocument()` | `void` | Close and free document resources |
 
