@@ -2241,3 +2241,23 @@ func TestWriteTo_SectionMarginsWriteGutter(t *testing.T) {
 		t.Errorf("w:pgMar has no w:gutter, got: %s", pgMar)
 	}
 }
+
+// A tab at the edge of a run is content: without xml:space="preserve" Word
+// trims it like any other surrounding whitespace.
+func TestWriteTo_TabAtTextEdgeIsPreserved(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("\tindented").End()
+	builder.AddParagraph().Text("plain").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	body := readZipPart(t, doc, "word/document.xml")
+	if !regexp.MustCompile(`<w:t xml:space="preserve">(\t|&#x9;)indented</w:t>`).MatchString(body) {
+		t.Errorf("run starting with a tab must be written with xml:space=\"preserve\":\n%s", body)
+	}
+	if !strings.Contains(body, `<w:t>plain</w:t>`) {
+		t.Errorf("plain run must stay without xml:space:\n%s", body)
+	}
+}

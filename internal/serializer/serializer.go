@@ -175,7 +175,7 @@ func (s *RunSerializer) serializeTextContent(text string) *xml.Text {
 		Content: text,
 	}
 
-	if len(text) > 0 && (text[0] == ' ' || text[len(text)-1] == ' ') {
+	if strings.TrimSpace(text) != text {
 		xmlText.Space = "preserve"
 	}
 
