@@ -32,6 +32,7 @@ type run struct {
 	capsSet    bool
 	highlight  domain.HighlightColor
 	vertAlign  domain.VertAlign
+	plainBase  bool // see MarkPlainBaseline
 	language   *domain.Language
 	fields     []domain.Field     // Fields embedded in this run
 	breaks     []domain.BreakType // Breaks in this run
@@ -210,7 +211,20 @@ func (r *run) SetVertAlign(align domain.VertAlign) error {
 			"invalid vertical text alignment")
 	}
 	r.vertAlign = align
+	r.plainBase = false
 	return nil
+}
+
+// MarkPlainBaseline records that the run's explicit baseline overrides
+// nothing, because no style in the source file raises or lowers its text. The
+// reader calls it so templates can merge the run with one that has no setting.
+func (r *run) MarkPlainBaseline() {
+	r.plainBase = r.vertAlign == domain.VertAlignBaseline
+}
+
+// PlainBaseline reports whether MarkPlainBaseline applies to the run.
+func (r *run) PlainBaseline() bool {
+	return r.plainBase
 }
 
 // Language returns a copy of the run's language override, or nil if unset.

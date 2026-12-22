@@ -54,6 +54,7 @@ type reconstructContext struct {
 	hydratedHeaders          map[domain.Section]map[domain.HeaderType]bool
 	hydratedFooters          map[domain.Section]map[domain.FooterType]bool
 	suppressSectionHydration int
+	stylesShiftText          bool // see stylesShiftText
 }
 
 type fieldState struct {
@@ -1005,6 +1006,11 @@ func hydrateRun(para domain.Paragraph, elem *Element, ctx *reconstructContext, s
 		if err := applyRunProperties(run, props); err != nil {
 			return err
 		}
+		if ctx != nil && !ctx.stylesShiftText && findWordChild(props, "rStyle") == nil {
+			if marker, ok := run.(interface{ MarkPlainBaseline() }); ok {
+				marker.MarkPlainBaseline()
+			}
+		}
 	}
 
 	for _, br := range breaks {
@@ -1704,6 +1710,9 @@ func newReconstructContext(doc domain.Document, parsed *ParsedPackage, defaultSe
 		suppressSectionHydration: 0,
 	}
 
+	if parsed != nil {
+		ctx.stylesShiftText = stylesShiftText(parsed.StylesTree)
+	}
 	if parsed != nil && parsed.DocumentRelationships != nil {
 		for _, rel := range parsed.DocumentRelationships.Relationships {
 			if rel == nil || rel.ID == "" {
@@ -2454,6 +2463,43 @@ func mapUnderlineStyle(value string) (domain.UnderlineStyle, bool) {
 	default:
 		return domain.UnderlineNone, false
 	}
+}
+
+// stylesShiftText reports whether the document defaults or any paragraph or
+// table style raises or lowers text. Character styles are left out: they only
+// reach a run that names one through w:rStyle, which the caller checks.
+func stylesShiftText(styles *Element) bool {
+	if styles == nil {
+		return false
+	}
+	for _, child := range styles.Children {
+		if isWordElement(child, "style") {
+			if kind, _ := getWordAttr(child, "type"); kind == "character" {
+				continue
+			}
+		}
+		if shiftsText(child) {
+			return true
+		}
+	}
+	return false
+}
+
+func shiftsText(elem *Element) bool {
+	if elem == nil {
+		return false
+	}
+	if isWordElement(elem, "vertAlign") {
+		val, _ := getWordAttr(elem, "val")
+		align, ok := mapVertAlign(val)
+		return ok && align != domain.VertAlignBaseline
+	}
+	for _, child := range elem.Children {
+		if shiftsText(child) {
+			return true
+		}
+	}
+	return false
 }
 
 func mapVertAlign(value string) (domain.VertAlign, bool) {

@@ -32,14 +32,16 @@ func formatsEqual(a, b domain.Run) bool {
 		languagesEqual(a.Language(), b.Language())
 }
 
-// visibleVertAlign treats an explicit baseline as unset. Some editors write
-// the default on part of a paragraph's runs, and telling the two apart would
-// keep a placeholder split across them from being replaced.
+// visibleVertAlign treats an explicit baseline as unset when the reader found
+// no style it could override. Some editors write the default on part of a
+// paragraph's runs, and telling the two apart would keep a placeholder split
+// across them from being replaced. Any other baseline stays distinct, since
+// merging it could raise or lower text.
 func visibleVertAlign(r domain.Run) domain.VertAlign {
-	if align := r.VertAlign(); align != domain.VertAlignBaseline {
-		return align
+	if p, ok := r.(interface{ PlainBaseline() bool }); ok && p.PlainBaseline() {
+		return domain.VertAlignInherit
 	}
-	return domain.VertAlignInherit
+	return r.VertAlign()
 }
 
 // capsExplicitSetter mirrors internal/serializer's capsSetter: it exposes

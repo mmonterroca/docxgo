@@ -251,15 +251,15 @@ func TestConsolidateRuns_DifferentVertAlign(t *testing.T) {
 	}
 }
 
-func TestConsolidateRuns_BaselineMatchesUnset(t *testing.T) {
+func TestConsolidateRuns_ExplicitBaseline(t *testing.T) {
 	doc := core.NewDocument()
 	para, _ := doc.AddParagraph()
 
 	r1, _ := para.AddRun()
-	r1.SetText("{{na")
+	r1.SetText("raised by the style")
 
 	r2, _ := para.AddRun()
-	r2.SetText("me}}")
+	r2.SetText("regular")
 	if err := r2.SetVertAlign(domain.VertAlignBaseline); err != nil {
 		t.Fatalf("SetVertAlign: %v", err)
 	}
@@ -267,10 +267,8 @@ func TestConsolidateRuns_BaselineMatchesUnset(t *testing.T) {
 	if err := ConsolidateRuns(para); err != nil {
 		t.Fatalf("ConsolidateRuns: %v", err)
 	}
-
-	runs := para.Runs()
-	if len(runs) != 1 || runs[0].Text() != "{{name}}" {
-		t.Fatalf("expected one {{name}} run, got %d runs, first %q", len(runs), runs[0].Text())
+	if runs := para.Runs(); len(runs) != 2 {
+		t.Fatalf("expected 2 runs (the baseline may override a style), got %d", len(runs))
 	}
 }
 
