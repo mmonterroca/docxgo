@@ -2114,3 +2114,110 @@ func TestWriteTo_RelationshipsAreOrderedByID(t *testing.T) {
 		prev = n
 	}
 }
+
+// styleFragment extracts the <w:style> element with the given style ID from a
+// styles.xml string.
+func styleFragment(t *testing.T, stylesXML, styleID string) string {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)<w:style [^>]*w:styleId="` + regexp.QuoteMeta(styleID) + `".*?</w:style>`)
+	frag := re.FindString(stylesXML)
+	if frag == "" {
+		t.Fatalf("style %q not found in styles.xml", styleID)
+	}
+	return frag
+}
+
+// A property that is set explicitly on a style is written even when its value
+// equals the library default; otherwise the style would silently inherit the
+// value of its base style instead of the one the caller chose.
+func TestCustomStyle_ExplicitDefaultValuesAreWritten(t *testing.T) {
+	tests := []struct {
+		name string
+		set  func(domain.ParagraphStyle) error
+		want string
+	}{
+		{"font", func(s domain.ParagraphStyle) error { return s.SetFont(domain.Font{Name: "Calibri"}) }, `w:ascii="Calibri"`},
+		{"size", func(s domain.ParagraphStyle) error { return s.SetSize(22) }, `<w:sz w:val="22">`},
+		{"color", func(s domain.ParagraphStyle) error { return s.SetColor(domain.ColorBlack) }, `<w:color w:val="000000">`},
+		{"bold false", func(s domain.ParagraphStyle) error { return s.SetBold(false) }, `<w:b w:val="false">`},
+		{"italic false", func(s domain.ParagraphStyle) error { return s.SetItalic(false) }, `<w:i w:val="false">`},
+		{"spacing before 0", func(s domain.ParagraphStyle) error { return s.SetSpacingBefore(0) }, `w:before="0"`},
+		{"spacing after 0", func(s domain.ParagraphStyle) error { return s.SetSpacingAfter(0) }, `w:after="0"`},
+	}
+
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("Test").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	for i, tt := range tests {
+		style := NewParagraphStyle("Explicit"+string(rune('A'+i)), tt.name)
+		if err := tt.set(style); err != nil {
+			t.Fatalf("%s: setter failed: %v", tt.name, err)
+		}
+		if err := doc.StyleManager().AddStyle(style); err != nil {
+			t.Fatalf("%s: AddStyle failed: %v", tt.name, err)
+		}
+	}
+	untouched := NewParagraphStyle("Untouched", "Untouched")
+	if err := doc.StyleManager().AddStyle(untouched); err != nil {
+		t.Fatalf("AddStyle failed: %v", err)
+	}
+
+	styles := readZipPart(t, doc, "word/styles.xml")
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frag := styleFragment(t, styles, "Explicit"+string(rune('A'+i)))
+			if !strings.Contains(frag, tt.want) {
+				t.Errorf("expected style to contain %s, got:\n%s", tt.want, frag)
+			}
+		})
+	}
+
+	t.Run("unset properties stay omitted", func(t *testing.T) {
+		frag := styleFragment(t, styles, "Untouched")
+		for _, unexpected := range []string{"<w:rPr>", "<w:pPr>", "<w:sz ", "<w:color ", "<w:b "} {
+			if strings.Contains(frag, unexpected) {
+				t.Errorf("style with nothing set must not contain %s, got:\n%s", unexpected, frag)
+			}
+		}
+	})
+}
+
+// Built-in styles hold library defaults, not explicit choices: they are not
+// padded with default values until the caller edits them.
+func TestBuiltInStyle_DefaultValuesWrittenOnlyAfterEdit(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("Test").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	before := readZipPart(t, doc, "word/styles.xml")
+	if frag := styleFragment(t, before, domain.StyleIDHeading6); strings.Contains(frag, `<w:b `) || strings.Contains(frag, `<w:sz `) {
+		t.Errorf("unedited built-in style must not carry default values, got:\n%s", frag)
+	}
+	if frag := styleFragment(t, before, domain.StyleIDNoSpacing); strings.Contains(frag, "<w:pPr>") || strings.Contains(frag, "<w:rPr>") {
+		t.Errorf("unedited NoSpacing style must stay empty, got:\n%s", frag)
+	}
+
+	style, err := doc.StyleManager().GetStyle(domain.StyleIDHeading6)
+	if err != nil {
+		t.Fatalf("GetStyle: %v", err)
+	}
+	ps, ok := style.(domain.ParagraphStyle)
+	if !ok {
+		t.Fatalf("Heading6 is %T, want a paragraph style", style)
+	}
+	if err := ps.SetBold(false); err != nil {
+		t.Fatalf("SetBold: %v", err)
+	}
+
+	after := readZipPart(t, doc, "word/styles.xml")
+	if frag := styleFragment(t, after, domain.StyleIDHeading6); !strings.Contains(frag, `<w:b w:val="false">`) {
+		t.Errorf("edited built-in style must write the explicit value, got:\n%s", frag)
+	}
+}

@@ -95,6 +95,13 @@ func (sm *styleManager) initializeBuiltInStyles() {
 	sm.createBuiltInCharacterStyles()
 	sm.createBuiltInTableStyles()
 
+	// Values of built-in styles are defaults, not explicit choices of the caller
+	for _, style := range sm.styles {
+		if ps, ok := style.(*paragraphStyle); ok {
+			ps.set = 0
+		}
+	}
+
 	// Set default styles
 	sm.defaultStyles[domain.StyleTypeParagraph] = domain.StyleIDNormal
 	sm.defaultStyles[domain.StyleTypeCharacter] = domain.StyleIDDefaultParagraphFont

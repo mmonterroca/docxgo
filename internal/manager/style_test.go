@@ -358,6 +358,71 @@ func TestParagraphStyle_Properties(t *testing.T) {
 	}
 }
 
+func TestParagraphStyle_TracksExplicitlySetProperties(t *testing.T) {
+	style := newParagraphStyle("Tracked", "Tracked", false)
+
+	props := []domain.StyleProp{
+		domain.StylePropFont, domain.StylePropSize, domain.StylePropColor, domain.StylePropBold,
+		domain.StylePropItalic, domain.StylePropSpacingBefore, domain.StylePropSpacingAfter,
+	}
+	for _, prop := range props {
+		if style.IsSet(prop) {
+			t.Errorf("IsSet(%d) = true on a new style, want false", prop)
+		}
+	}
+
+	// Setting a property to the value it already has still counts as explicit.
+	setters := []func() error{
+		func() error { return style.SetFont(domain.Font{Name: style.Font().Name}) },
+		func() error { return style.SetSize(style.Size()) },
+		func() error { return style.SetColor(style.Color()) },
+		func() error { return style.SetBold(style.Bold()) },
+		func() error { return style.SetItalic(style.Italic()) },
+		func() error { return style.SetSpacingBefore(style.SpacingBefore()) },
+		func() error { return style.SetSpacingAfter(style.SpacingAfter()) },
+	}
+	for i, set := range setters {
+		if err := set(); err != nil {
+			t.Fatalf("setter %d error = %v", i, err)
+		}
+		if !style.IsSet(props[i]) {
+			t.Errorf("IsSet(%d) = false after setting it explicitly, want true", props[i])
+		}
+		for _, other := range props[i+1:] {
+			if style.IsSet(other) {
+				t.Errorf("IsSet(%d) = true before it was set, want false", other)
+			}
+		}
+	}
+}
+
+func TestStyleManager_BuiltInStylesStartWithNothingSet(t *testing.T) {
+	sm := NewStyleManager()
+
+	for _, style := range sm.ListStyles() {
+		ps, ok := style.(*paragraphStyle)
+		if !ok {
+			continue
+		}
+		if ps.set != 0 {
+			t.Errorf("built-in style %q has set bits %b, want 0 (its values are defaults, not explicit choices)", ps.ID(), ps.set)
+		}
+	}
+
+	// Editing a built-in style afterwards is an explicit choice.
+	style, err := sm.GetStyle(domain.StyleIDHeading1)
+	if err != nil {
+		t.Fatalf("GetStyle() error = %v", err)
+	}
+	ps := style.(*paragraphStyle)
+	if err := ps.SetBold(false); err != nil {
+		t.Fatalf("SetBold() error = %v", err)
+	}
+	if !ps.IsSet(domain.StylePropBold) {
+		t.Error("IsSet(StylePropBold) = false after editing a built-in style, want true")
+	}
+}
+
 func TestCharacterStyle_Properties(t *testing.T) {
 	style := newCharacterStyle("TestChar", "Test Char", false)
 

@@ -1843,7 +1843,7 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	}
 
 	if ps, ok := style.(interface{ SpacingBefore() int }); ok {
-		if spacing := ps.SpacingBefore(); spacing > 0 {
+		if spacing := ps.SpacingBefore(); spacing > 0 || styleSet(style, domain.StylePropSpacingBefore) {
 			if props.Spacing == nil {
 				props.Spacing = &xml.StyleSpacing{}
 			}
@@ -1853,7 +1853,7 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	}
 
 	if ps, ok := style.(interface{ SpacingAfter() int }); ok {
-		if spacing := ps.SpacingAfter(); spacing > 0 {
+		if spacing := ps.SpacingAfter(); spacing > 0 || styleSet(style, domain.StylePropSpacingAfter) {
 			if props.Spacing == nil {
 				props.Spacing = &xml.StyleSpacing{}
 			}
@@ -1902,13 +1902,19 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	return props
 }
 
+// styleSet reports whether the property was set explicitly on a custom or edited style.
+func styleSet(style domain.Style, prop domain.StyleProp) bool {
+	s, ok := style.(interface{ IsSet(domain.StyleProp) bool })
+	return ok && s.IsSet(prop)
+}
+
 func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xml.RunProperties {
 	props := &xml.RunProperties{}
 	hasProps := false
 
 	// Font
 	font := style.Font()
-	if font.Name != "" && font.Name != constants.DefaultFontName {
+	if font.Name != "" && (font.Name != constants.DefaultFontName || styleSet(style, domain.StylePropFont)) {
 		props.Font = &xml.Font{
 			ASCII:    font.Name,
 			HAnsi:    font.Name,
@@ -1920,16 +1926,16 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 
 	// Bold
 	if rs, ok := style.(interface{ Bold() bool }); ok {
-		if rs.Bold() {
-			props.Bold = &xml.BoolValue{Val: boolPtr(true)}
+		if rs.Bold() || styleSet(style, domain.StylePropBold) {
+			props.Bold = &xml.BoolValue{Val: boolPtr(rs.Bold())}
 			hasProps = true
 		}
 	}
 
 	// Italic
 	if rs, ok := style.(interface{ Italic() bool }); ok {
-		if rs.Italic() {
-			props.Italic = &xml.BoolValue{Val: boolPtr(true)}
+		if rs.Italic() || styleSet(style, domain.StylePropItalic) {
+			props.Italic = &xml.BoolValue{Val: boolPtr(rs.Italic())}
 			hasProps = true
 		}
 	}
@@ -1937,7 +1943,7 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 	// Color
 	if rs, ok := style.(interface{ Color() domain.Color }); ok {
 		color := rs.Color()
-		if color != domain.ColorBlack {
+		if color != domain.ColorBlack || styleSet(style, domain.StylePropColor) {
 			props.Color = &xml.Color{
 				Val: fmt.Sprintf("%02X%02X%02X", color.R, color.G, color.B),
 			}
@@ -1947,7 +1953,7 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 
 	// Size
 	if rs, ok := style.(interface{ Size() int }); ok {
-		if size := rs.Size(); size > 0 && size != constants.DefaultFontSize {
+		if size := rs.Size(); size > 0 && (size != constants.DefaultFontSize || styleSet(style, domain.StylePropSize)) {
 			props.Size = &xml.HalfPt{Val: size}
 			props.SizeCS = &xml.HalfPt{Val: size}
 			hasProps = true
