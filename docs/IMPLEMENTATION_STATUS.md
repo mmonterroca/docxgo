@@ -421,9 +421,9 @@ All development phases have been completed. The library has gone through multipl
 
 ### 5. Footnotes and Endnotes
 
-**Limitation**: There is no API to create, read or edit footnotes and endnotes. The ones in a document opened from a file are kept when their paragraph is not edited.
+**Limitation**: Word footnotes and endnotes are not supported yet: they cannot be created, and the ones in an opened document cannot be read or edited. They are kept on save as long as their paragraph is not edited; editing it drops the reference mark.
 
-**Workaround**: Mark the reference with superscript text and add the notes at the end of the document.
+**Workaround**: Write the mark as superscript text and add the notes as regular paragraphs at the end of the document. Both can be read back and edited like any other text, but Word does not number them or place them at the bottom of the page.
 
 ---
 
