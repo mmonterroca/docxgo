@@ -133,6 +133,15 @@ const (
 	UnderlineWave   = domain.UnderlineWave
 )
 
+// Superscript and subscript constants for Run.SetVertAlign, exported for
+// convenience.
+const (
+	VertAlignInherit     = domain.VertAlignInherit
+	VertAlignBaseline    = domain.VertAlignBaseline
+	VertAlignSuperscript = domain.VertAlignSuperscript
+	VertAlignSubscript   = domain.VertAlignSubscript
+)
+
 // Common break type constants exported for convenience.
 const (
 	BreakTypePage   = domain.BreakTypePage

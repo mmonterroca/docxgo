@@ -31,6 +31,7 @@ type run struct {
 	caps       bool
 	capsSet    bool
 	highlight  domain.HighlightColor
+	vertAlign  domain.VertAlign
 	language   *domain.Language
 	fields     []domain.Field     // Fields embedded in this run
 	breaks     []domain.BreakType // Breaks in this run
@@ -194,6 +195,21 @@ func (r *run) SetHighlight(color domain.HighlightColor) error {
 			"invalid highlight color")
 	}
 	r.highlight = color
+	return nil
+}
+
+// VertAlign returns the vertical text alignment.
+func (r *run) VertAlign() domain.VertAlign {
+	return r.vertAlign
+}
+
+// SetVertAlign sets the vertical text alignment.
+func (r *run) SetVertAlign(align domain.VertAlign) error {
+	if align < domain.VertAlignInherit || align > domain.VertAlignSubscript {
+		return errors.InvalidArgument("Run.SetVertAlign", "align", align,
+			"invalid vertical text alignment")
+	}
+	r.vertAlign = align
 	return nil
 }
 

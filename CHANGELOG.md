@@ -1,3 +1,19 @@
+## Unreleased
+
+### Added
+
+- **Superscript and subscript** ([#145](https://github.com/mmonterroca/docxgo/issues/145), reported by [@TLINDEN](https://github.com/TLINDEN)). `Run.SetVertAlign` takes `VertAlignSuperscript` or `VertAlignSubscript` and writes `w:vertAlign`; `Run.VertAlign` reads it back. `VertAlignBaseline` overrides a style that raises or lowers the text, and `VertAlignInherit`, the default, writes nothing. Opening a document now reads `w:vertAlign`, so a superscript in a paragraph that is edited is no longer lost on save, and template consolidation does not merge runs that differ in it. The builder gets `ParagraphBuilder.Superscript()` and `Subscript()`, and CLI runs and the Node.js `RunDef` take `vertAlign` (`"superscript"`, `"subscript"` or `"baseline"`); `system.capabilities` reports `vertAlign: true`.
+
+### Fixed
+
+- **Documentation no longer claims features that did not exist.** `docs/IMPLEMENTATION_STATUS.md` listed superscript and subscript before there was an API for them, and the `07_advanced` example README suggested footnotes, which docxgo cannot create. The status page now lists footnotes and endnotes as a limitation.
+
+### Compatibility
+
+- **`domain.Run` has two new methods, `VertAlign` and `SetVertAlign`.** Code that only calls the interface compiles unchanged; a type of your own that implements `domain.Run` must add both. Embedding `domain.Run` in your type is unaffected.
+
+---
+
 ## v2.19.0 - 2026-12-17
 
 ### Security

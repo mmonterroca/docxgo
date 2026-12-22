@@ -1211,6 +1211,31 @@ func TestHandleParagraphAdd_IndentSideCanBeSetExplicitlyToZero(t *testing.T) {
 	}
 }
 
+func TestHandleParagraphAdd_VertAlign(t *testing.T) {
+	s, docID := newEditTestDoc(t)
+	add := func(text, align string) *RPCError {
+		return s.dispatch(makeRequest(2, "paragraph.add", map[string]interface{}{
+			"documentId": docID,
+			"runs":       []interface{}{map[string]interface{}{"text": text, "vertAlign": align}},
+		})).Error
+	}
+
+	if err := add("raised", "superscript"); err != nil {
+		t.Fatalf("paragraph.add: %+v", err)
+	}
+	if err := add("rejected", "above"); err == nil {
+		t.Error("paragraph.add accepted an unknown vertAlign")
+	}
+
+	xml := string(documentSavedXML(t, s, docID))
+	if !strings.Contains(xml, `<w:vertAlign w:val="superscript"`) {
+		t.Errorf("saved document has no superscript run:\n%s", xml)
+	}
+	if strings.Contains(xml, "rejected") {
+		t.Error("the rejected run was written")
+	}
+}
+
 // TestHandleParagraphAdd_HyperlinkRunProducesRealLink is the CLI/RPC
 // regression for issue #101. paragraph.add's "runs": [{"hyperlink": {...}}]
 // shortcut (and the identical npm HyperlinkDef surface) is applyRun's only
@@ -3073,6 +3098,9 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	}
 	if !result["listRead"] {
 		t.Error("expected listRead capability to be true")
+	}
+	if !result["vertAlign"] {
+		t.Error("expected vertAlign capability to be true")
 	}
 }
 

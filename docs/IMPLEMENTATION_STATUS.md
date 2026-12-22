@@ -82,7 +82,7 @@ All development phases have been completed. The library has gone through multipl
   - ✅ Font size (half-points)
   - ✅ Color (RGB hex)
   - ✅ Strikethrough
-  - ✅ Superscript/subscript
+  - ✅ Superscript/subscript (`Run.SetVertAlign`; `Superscript()`/`Subscript()` in the builder)
 - ✅ Paragraph alignment (left, center, right, justify, distribute)
 - ✅ Paragraph styles (40+ built-in styles)
 - ✅ Line spacing
@@ -281,7 +281,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Relationship loading
 - ✅ Paragraph spacing, alignment, and indentation hydration
 - ✅ **Paragraph style preservation** (w:pStyle extraction and application)
-- ✅ Run text + formatting hydration (bold, italic, underline, color, size, highlight, fonts)
+- ✅ Run text + formatting hydration (bold, italic, underline, color, size, highlight, superscript/subscript, fonts)
 - ✅ Run breaks, tabs, and field hydration
 - ✅ Basic table hydration (rows, cells, paragraph content)
 - ✅ Embedded image hydration (inline drawings, media relationship + data registration)
@@ -416,6 +416,14 @@ All development phases have been completed. The library has gone through multipl
 - Like Word, the level of numbering that comes from a paragraph style is the style's `ilvl`; the `pStyle` link on a list level is not used to pick it
 
 **Note**: `Paragraph.Text()` does not include the number or bullet; use `ListItems()` for the label.
+
+---
+
+### 5. Footnotes and Endnotes
+
+**Limitation**: There is no API to create, read or edit footnotes and endnotes. The ones in a document opened from a file are kept when their paragraph is not edited.
+
+**Workaround**: Mark the reference with superscript text and add the notes at the end of the document.
 
 ---
 

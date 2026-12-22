@@ -39,6 +39,7 @@ type RunProperties struct {
 	SizeCS    *HalfPt    `xml:"w:szCs,omitempty"` // Complex script size
 	Underline *Underline `xml:"w:u,omitempty"`
 	Highlight *Highlight `xml:"w:highlight,omitempty"`
+	VertAlign *VertAlign `xml:"w:vertAlign,omitempty"`
 	Lang      *Language  `xml:"w:lang,omitempty"`
 }
 
@@ -86,6 +87,11 @@ type Language struct {
 
 // Highlight represents w:highlight element.
 type Highlight struct {
+	Val string `xml:"w:val,attr"`
+}
+
+// VertAlign represents w:vertAlign element (superscript/subscript).
+type VertAlign struct {
 	Val string `xml:"w:val,attr"`
 }
 

@@ -444,6 +444,7 @@ See the full [CLI Guide](../docs/CLI_GUIDE.md) for detailed parameter schemas.
       fontSize: 14,
       fontFamily: 'Arial',
       highlight: 'yellow',
+      vertAlign: 'superscript', // superscript|subscript|baseline
     }
   ]
 }

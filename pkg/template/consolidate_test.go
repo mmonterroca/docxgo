@@ -225,6 +225,32 @@ func TestConsolidateRuns_DifferentLanguage(t *testing.T) {
 	}
 }
 
+func TestConsolidateRuns_DifferentVertAlign(t *testing.T) {
+	doc := core.NewDocument()
+	para, _ := doc.AddParagraph()
+
+	r1, _ := para.AddRun()
+	r1.SetText("word")
+
+	r2, _ := para.AddRun()
+	r2.SetText("1")
+	if err := r2.SetVertAlign(domain.VertAlignSuperscript); err != nil {
+		t.Fatalf("SetVertAlign: %v", err)
+	}
+
+	if err := ConsolidateRuns(para); err != nil {
+		t.Fatalf("ConsolidateRuns: %v", err)
+	}
+
+	runs := para.Runs()
+	if len(runs) != 2 {
+		t.Fatalf("expected 2 runs (no merge across a VertAlign boundary), got %d", len(runs))
+	}
+	if runs[1].VertAlign() != domain.VertAlignSuperscript {
+		t.Errorf("run[1] VertAlign = %v, want superscript", runs[1].VertAlign())
+	}
+}
+
 func TestConsolidateRuns_DifferentCaps(t *testing.T) {
 	doc := core.NewDocument()
 	para, _ := doc.AddParagraph()

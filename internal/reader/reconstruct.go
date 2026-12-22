@@ -1172,6 +1172,16 @@ func applyRunProperties(run domain.Run, props *Element) error {
 		}
 	}
 
+	if vertAlignElem := findWordChild(props, "vertAlign"); vertAlignElem != nil {
+		if val, ok := getWordAttr(vertAlignElem, "val"); ok {
+			if align, mapped := mapVertAlign(val); mapped {
+				if err := run.SetVertAlign(align); err != nil {
+					return errors.Wrap(err, opApplyRunProperties)
+				}
+			}
+		}
+	}
+
 	if langElem := findWordChild(props, "lang"); langElem != nil {
 		val, _ := getWordAttr(langElem, "val")
 		eastAsia, _ := getWordAttr(langElem, "eastAsia")
@@ -2443,6 +2453,19 @@ func mapUnderlineStyle(value string) (domain.UnderlineStyle, bool) {
 		return domain.UnderlineWave, true
 	default:
 		return domain.UnderlineNone, false
+	}
+}
+
+func mapVertAlign(value string) (domain.VertAlign, bool) {
+	switch value {
+	case constants.VertAlignValueBaseline:
+		return domain.VertAlignBaseline, true
+	case constants.VertAlignValueSuperscript:
+		return domain.VertAlignSuperscript, true
+	case constants.VertAlignValueSubscript:
+		return domain.VertAlignSubscript, true
+	default:
+		return domain.VertAlignInherit, false
 	}
 }
 
