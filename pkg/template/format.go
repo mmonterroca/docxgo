@@ -28,8 +28,18 @@ func formatsEqual(a, b domain.Run) bool {
 		a.Caps() == b.Caps() &&
 		capsSetOf(a) == capsSetOf(b) &&
 		a.Highlight() == b.Highlight() &&
-		a.VertAlign() == b.VertAlign() &&
+		visibleVertAlign(a) == visibleVertAlign(b) &&
 		languagesEqual(a.Language(), b.Language())
+}
+
+// visibleVertAlign treats an explicit baseline as unset. Some editors write
+// the default on part of a paragraph's runs, and telling the two apart would
+// keep a placeholder split across them from being replaced.
+func visibleVertAlign(r domain.Run) domain.VertAlign {
+	if align := r.VertAlign(); align != domain.VertAlignBaseline {
+		return align
+	}
+	return domain.VertAlignInherit
 }
 
 // capsExplicitSetter mirrors internal/serializer's capsSetter: it exposes

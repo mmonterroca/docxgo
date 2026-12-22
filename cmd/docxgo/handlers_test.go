@@ -3665,6 +3665,35 @@ func TestHandleApplyPatch_UnknownOp(t *testing.T) {
 	}
 }
 
+func TestHandleApplyPatch_FailedAppendLeavesNothing(t *testing.T) {
+	badRuns := []map[string]interface{}{{"text": "x", "vertAlign": "above"}}
+	for name, op := range map[string]map[string]interface{}{
+		"paragraph": {"op": "appendParagraph", "runs": badRuns},
+		"table": {"op": "appendTable", "rows": []map[string]interface{}{
+			{"cells": []map[string]interface{}{{"paragraphs": []map[string]interface{}{{"runs": badRuns}}}}},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, docID := newEditTestDoc(t)
+			doc, ok := s.getDoc(docID)
+			if !ok {
+				t.Fatal("document not found")
+			}
+			before := len(doc.Blocks())
+			resp := s.dispatch(makeRequest(2, "document.applyPatch", map[string]interface{}{
+				"documentId": docID,
+				"operations": []map[string]interface{}{op},
+			}))
+			if resp.Error == nil {
+				t.Fatal("expected an error for an unknown vertAlign")
+			}
+			if after := len(doc.Blocks()); after != before {
+				t.Errorf("document has %d blocks after the failed operation, want %d", after, before)
+			}
+		})
+	}
+}
+
 func TestHandleApplyPatch_SetMetadata(t *testing.T) {
 	s := newServer()
 	createResp := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{"output": "buffer"}))

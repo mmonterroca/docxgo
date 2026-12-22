@@ -1793,6 +1793,13 @@ func (s *server) handleApplyPatch(req *Request) Response {
 					fmt.Sprintf("invalid appendParagraph at index %d: %v", i, err), op,
 					map[string]interface{}{"index": i, "applied": applied})
 			}
+			// Validate first: a failed operation must not leave part of its
+			// content in the document.
+			if err := validateParagraphItem(pItem); err != nil {
+				return errorResponseWithData(req.ID, errors.ErrCodeValidation,
+					fmt.Sprintf("failed to apply paragraph at index %d: %v", i, err), op,
+					map[string]interface{}{"index": i, "applied": applied})
+			}
 			para, err := doc.AddParagraph()
 			if err != nil {
 				return errorResponseWithData(req.ID, errors.ErrCodeInternal,
@@ -1810,6 +1817,11 @@ func (s *server) handleApplyPatch(req *Request) Response {
 			if err := json.Unmarshal(raw, &tItem); err != nil {
 				return errorResponseWithData(req.ID, errors.ErrCodeValidation,
 					fmt.Sprintf("invalid appendTable at index %d: %v", i, err), op,
+					map[string]interface{}{"index": i, "applied": applied})
+			}
+			if err := applyTable(docx.NewDocument(), tItem); err != nil {
+				return errorResponseWithData(req.ID, errors.ErrCodeValidation,
+					fmt.Sprintf("failed to apply table at index %d: %v", i, err), op,
 					map[string]interface{}{"index": i, "applied": applied})
 			}
 			if err := applyTable(doc, tItem); err != nil {

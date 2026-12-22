@@ -251,6 +251,29 @@ func TestConsolidateRuns_DifferentVertAlign(t *testing.T) {
 	}
 }
 
+func TestConsolidateRuns_BaselineMatchesUnset(t *testing.T) {
+	doc := core.NewDocument()
+	para, _ := doc.AddParagraph()
+
+	r1, _ := para.AddRun()
+	r1.SetText("{{na")
+
+	r2, _ := para.AddRun()
+	r2.SetText("me}}")
+	if err := r2.SetVertAlign(domain.VertAlignBaseline); err != nil {
+		t.Fatalf("SetVertAlign: %v", err)
+	}
+
+	if err := ConsolidateRuns(para); err != nil {
+		t.Fatalf("ConsolidateRuns: %v", err)
+	}
+
+	runs := para.Runs()
+	if len(runs) != 1 || runs[0].Text() != "{{name}}" {
+		t.Fatalf("expected one {{name}} run, got %d runs, first %q", len(runs), runs[0].Text())
+	}
+}
+
 func TestConsolidateRuns_DifferentCaps(t *testing.T) {
 	doc := core.NewDocument()
 	para, _ := doc.AddParagraph()
