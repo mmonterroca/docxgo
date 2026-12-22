@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1980,5 +1981,136 @@ func TestTableBuilder_Layout(t *testing.T) {
 	bad.AddTable(1, 1).Layout(domain.TableLayout(7)).End()
 	if _, err := bad.Build(); err == nil {
 		t.Error("Layout with an invalid value did not return an error")
+	}
+}
+
+// buildDeterminismDoc assembles a document that exercises every place where
+// output order used to depend on Go's map iteration order: many styles
+// (built-in and custom), several relationships (hyperlinks) and a table.
+func buildDeterminismDoc(t *testing.T) domain.Document {
+	t.Helper()
+
+	builder := NewDocumentBuilder()
+	builder.SetMetadata(&domain.Metadata{
+		Title:    "Determinism",
+		Creator:  "docxgo",
+		Created:  "2024-01-02T03:04:05Z",
+		Modified: "2024-01-02T03:04:05Z",
+	})
+	builder.AddParagraph().Text("Intro").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	sm := doc.StyleManager()
+	for _, id := range []string{"CustomA", "CustomB", "CustomC", "CustomD", "CustomE"} {
+		style := NewParagraphStyle(id, "Style "+id)
+		if err := style.SetSpacingAfter(120); err != nil {
+			t.Fatalf("SetSpacingAfter: %v", err)
+		}
+		if err := sm.AddStyle(style); err != nil {
+			t.Fatalf("AddStyle(%s): %v", id, err)
+		}
+	}
+
+	for _, url := range []string{
+		"https://example.com/a",
+		"https://example.com/b",
+		"https://example.com/c",
+		"https://example.com/d",
+		"https://example.com/e",
+		"https://example.com/f",
+	} {
+		para, err := doc.AddParagraph()
+		if err != nil {
+			t.Fatalf("AddParagraph: %v", err)
+		}
+		if _, err := para.AddHyperlink(url, url); err != nil {
+			t.Fatalf("AddHyperlink(%s): %v", url, err)
+		}
+	}
+
+	table, err := doc.AddTable(2, 2)
+	if err != nil {
+		t.Fatalf("AddTable: %v", err)
+	}
+	for r := 0; r < 2; r++ {
+		row, err := table.Row(r)
+		if err != nil {
+			t.Fatalf("Row(%d): %v", r, err)
+		}
+		for c := 0; c < 2; c++ {
+			cell, err := row.Cell(c)
+			if err != nil {
+				t.Fatalf("Cell(%d): %v", c, err)
+			}
+			para, err := cell.AddParagraph()
+			if err != nil {
+				t.Fatalf("cell AddParagraph: %v", err)
+			}
+			run, err := para.AddRun()
+			if err != nil {
+				t.Fatalf("cell AddRun: %v", err)
+			}
+			run.SetText("cell")
+		}
+	}
+
+	return doc
+}
+
+// TestWriteTo_IsDeterministic guards against map-iteration order leaking into
+// the package: the same document written repeatedly must be byte-identical,
+// ZIP container included.
+func TestWriteTo_IsDeterministic(t *testing.T) {
+	const runs = 50
+
+	var first []byte
+	for i := 0; i < runs; i++ {
+		var buf bytes.Buffer
+		if _, err := buildDeterminismDoc(t).WriteTo(&buf); err != nil {
+			t.Fatalf("run %d: WriteTo failed: %v", i, err)
+		}
+		if i == 0 {
+			first = buf.Bytes()
+			continue
+		}
+		if !bytes.Equal(first, buf.Bytes()) {
+			t.Fatalf("run %d produced different bytes than run 0 (%d vs %d bytes)", i, buf.Len(), len(first))
+		}
+	}
+}
+
+// Relationships are written in ID order (rId2 before rId10), not in the
+// random order of the map that stores them.
+func TestWriteTo_RelationshipsAreOrderedByID(t *testing.T) {
+	doc := buildDeterminismDoc(t)
+	for i := 0; i < 8; i++ {
+		para, err := doc.AddParagraph()
+		if err != nil {
+			t.Fatalf("AddParagraph: %v", err)
+		}
+		if _, err := para.AddHyperlink("https://example.com/more/"+string(rune('a'+i)), "link"); err != nil {
+			t.Fatalf("AddHyperlink: %v", err)
+		}
+	}
+
+	rels := readZipPart(t, doc, "word/_rels/document.xml.rels")
+	ids := regexp.MustCompile(`Id="rId(\d+)"`).FindAllStringSubmatch(rels, -1)
+	if len(ids) < 12 {
+		t.Fatalf("expected at least 12 relationships to cross the rId9/rId10 boundary, got %d:\n%s", len(ids), rels)
+	}
+
+	prev := 0
+	for _, m := range ids {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatalf("bad relationship id %q: %v", m[0], err)
+		}
+		if n <= prev {
+			t.Fatalf("relationship rId%d written after rId%d; want ascending order:\n%s", n, prev, rels)
+		}
+		prev = n
 	}
 }

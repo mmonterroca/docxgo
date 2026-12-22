@@ -7,6 +7,7 @@
 package manager
 
 import (
+	"sort"
 	"sync"
 	"testing"
 
@@ -153,6 +154,32 @@ func TestStyleManager_ListStyles(t *testing.T) {
 
 	if !found[domain.StyleIDHeading1] {
 		t.Error("ListStyles() should include Heading1 style")
+	}
+}
+
+func TestStyleManager_ListStylesAreSortedByID(t *testing.T) {
+	sm := NewStyleManager()
+	for _, id := range []string{"Zeta", "Alpha", "Mid"} {
+		if err := sm.AddStyle(newParagraphStyle(id, id, false)); err != nil {
+			t.Fatalf("AddStyle(%s) error = %v", id, err)
+		}
+	}
+
+	ids := func(styles []domain.Style) []string {
+		out := make([]string, 0, len(styles))
+		for _, style := range styles {
+			out = append(out, style.ID())
+		}
+		return out
+	}
+
+	for name, got := range map[string][]string{
+		"ListStyles":                  ids(sm.ListStyles()),
+		"ListStylesByType(paragraph)": ids(sm.ListStylesByType(domain.StyleTypeParagraph)),
+	} {
+		if !sort.StringsAreSorted(got) {
+			t.Errorf("%s() IDs are not sorted: %v", name, got)
+		}
 	}
 }
 

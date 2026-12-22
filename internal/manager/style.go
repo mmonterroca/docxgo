@@ -7,6 +7,7 @@
 package manager
 
 import (
+	"sort"
 	"sync"
 
 	"github.com/mmonterroca/docxgo/v2/domain"
@@ -450,6 +451,11 @@ func (sm *styleManager) RemoveStyle(styleID string) error {
 	return nil
 }
 
+// sortStyles orders styles by ID, so that equal documents are written equally.
+func sortStyles(styles []domain.Style) {
+	sort.Slice(styles, func(i, j int) bool { return styles[i].ID() < styles[j].ID() })
+}
+
 // ListStyles returns all available styles.
 func (sm *styleManager) ListStyles() []domain.Style {
 	sm.mu.RLock()
@@ -460,6 +466,7 @@ func (sm *styleManager) ListStyles() []domain.Style {
 		styles = append(styles, style)
 	}
 
+	sortStyles(styles)
 	return styles
 }
 
@@ -475,6 +482,7 @@ func (sm *styleManager) ListStylesByType(styleType domain.StyleType) []domain.St
 		}
 	}
 
+	sortStyles(styles)
 	return styles
 }
 
