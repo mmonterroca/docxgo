@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- **Highlighted and underlined text is written in schema order.** A run with both wrote `w:u` before `w:highlight`, but `CT_RPr` is a sequence that puts `w:highlight` first, so the document did not validate against the schema.
 - **Documentation no longer claims features that did not exist.** `docs/IMPLEMENTATION_STATUS.md` listed superscript and subscript before there was an API for them, and the `07_advanced` example README suggested footnotes, which docxgo cannot create. The status page now lists footnotes and endnotes as a limitation.
 
 ### Compatibility

@@ -93,20 +93,39 @@ func TestRunVertAlign_RoundTripAfterEdit(t *testing.T) {
 	}
 }
 
-// CT_RPr is a sequence: vertAlign goes after sz and before lang.
-func TestRunVertAlign_SchemaOrder(t *testing.T) {
+// CT_RPr is a sequence, so its children must come out in schema order.
+func TestRunProperties_SchemaOrder(t *testing.T) {
 	doc := vertAlignDoc(t, VertAlignSuperscript)
 	run := doc.Paragraphs()[0].Runs()[0]
-	if err := run.SetSize(40); err != nil {
-		t.Fatalf("SetSize: %v", err)
+	for name, err := range map[string]error{
+		"SetFont":      run.SetFont(domain.Font{Name: "Arial"}),
+		"SetBold":      run.SetBold(true),
+		"SetItalic":    run.SetItalic(true),
+		"SetCaps":      run.SetCaps(true),
+		"SetStrike":    run.SetStrike(true),
+		"SetColor":     run.SetColor(domain.ColorRed),
+		"SetSize":      run.SetSize(40),
+		"SetHighlight": run.SetHighlight(domain.HighlightYellow),
+		"SetUnderline": run.SetUnderline(domain.UnderlineSingle),
+		"SetLanguage":  run.SetLanguage(&domain.Language{Val: "de-DE"}),
+	} {
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
-	if err := run.SetLanguage(&domain.Language{Val: "de-DE"}); err != nil {
-		t.Fatalf("SetLanguage: %v", err)
-	}
+
 	xml := documentXML(t, doc)
-	size, align, lang := strings.Index(xml, "<w:szCs"), strings.Index(xml, "<w:vertAlign"), strings.Index(xml, "<w:lang")
-	if size < 0 || align < size || lang < align {
-		t.Errorf("want szCs, vertAlign, lang in order; got offsets %d, %d, %d", size, align, lang)
+	start, end := strings.Index(xml, "<w:rPr>"), strings.Index(xml, "</w:rPr>")
+	if start < 0 || end < start {
+		t.Fatalf("no w:rPr in document.xml:\n%s", xml)
+	}
+	var got []string
+	for _, m := range regexp.MustCompile(`<w:([A-Za-z]+)`).FindAllStringSubmatch(xml[start+len("<w:rPr>"):end], -1) {
+		got = append(got, m[1])
+	}
+	const want = "rFonts b i caps strike color sz szCs highlight u vertAlign lang"
+	if order := strings.Join(got, " "); order != want {
+		t.Errorf("w:rPr children = %q, want %q", order, want)
 	}
 }
 
