@@ -2221,3 +2221,23 @@ func TestBuiltInStyle_DefaultValuesWrittenOnlyAfterEdit(t *testing.T) {
 		t.Errorf("edited built-in style must write the explicit value, got:\n%s", frag)
 	}
 }
+
+// w:pgMar always carries w:gutter, as Word writes it, so that a section does
+// not depend on how a consumer treats a missing attribute.
+func TestWriteTo_SectionMarginsWriteGutter(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("Test").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	body := readZipPart(t, doc, "word/document.xml")
+	pgMar := regexp.MustCompile(`<w:pgMar [^>]*>`).FindString(body)
+	if pgMar == "" {
+		t.Fatalf("document.xml has no w:pgMar:\n%s", body)
+	}
+	if !strings.Contains(pgMar, `w:gutter="0"`) {
+		t.Errorf("w:pgMar has no w:gutter, got: %s", pgMar)
+	}
+}
