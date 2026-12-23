@@ -69,6 +69,8 @@ export interface DocumentOptions {
 
 export type Alignment = 'left' | 'center' | 'right' | 'justify' | 'distribute';
 export type UnderlineStyle = 'none' | 'single' | 'double' | 'thick' | 'dotted' | 'dashed' | 'wave';
+/** Vertical text alignment of a run. `baseline` overrides a style that raises or lowers the text. */
+export type VertAlign = 'superscript' | 'subscript' | 'baseline';
 export type HighlightColor =
   | 'none' | 'yellow' | 'green' | 'cyan' | 'magenta' | 'blue' | 'red'
   | 'darkBlue' | 'darkCyan' | 'darkGreen' | 'darkMagenta' | 'darkRed'
@@ -116,6 +118,8 @@ export interface RunDef {
   fontSize?: number;
   font?: string;
   highlight?: HighlightColor;
+  /** Superscript or subscript. Requires `vertAlign` in `system.capabilities`; older binaries ignore it. */
+  vertAlign?: VertAlign;
   hyperlink?: HyperlinkDef;
   field?: FieldDef;
   image?: ImageDef;

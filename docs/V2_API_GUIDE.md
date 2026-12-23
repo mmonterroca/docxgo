@@ -343,6 +343,10 @@ Available methods (both APIs):
 
 .Underline(docx.UnderlineSingle)
 .SetUnderline(domain.UnderlineSingle)
+
+// Superscript and subscript
+.Superscript()        // or .Subscript()
+.SetVertAlign(domain.VertAlignSuperscript)
 ```
 
 **Predefined Colors**:

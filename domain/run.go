@@ -72,6 +72,17 @@ type Run interface {
 	// SetHighlight sets the highlight color.
 	SetHighlight(color HighlightColor) error
 
+	// VertAlign returns whether the text is superscript, subscript or on the
+	// baseline (w:vertAlign). VertAlignInherit means the run does not say, so
+	// its style decides.
+	VertAlign() VertAlign
+
+	// SetVertAlign makes the text superscript or subscript. Word draws it
+	// smaller and shifted; Size is not changed. VertAlignBaseline overrides a
+	// style that raises or lowers the text, and VertAlignInherit removes the
+	// setting from the run.
+	SetVertAlign(align VertAlign) error
+
 	// Language returns the run's language override, or nil if unset — in
 	// which case the run inherits the document's default proofing language
 	// (see Document.SetLanguage). Mutating the returned value has no effect
@@ -155,6 +166,19 @@ const (
 	UnderlineDotted                       // Dotted line underline
 	UnderlineDashed                       // Dashed line underline
 	UnderlineWave                         // Wavy line underline
+)
+
+// VertAlign is the vertical position of a run's text relative to the baseline
+// (w:vertAlign, ST_VerticalAlignRun). It is unrelated to VerticalAlignment,
+// which places content inside a table cell.
+type VertAlign int
+
+// Vertical text alignment constants.
+const (
+	VertAlignInherit     VertAlign = iota // Not set on the run; the style decides
+	VertAlignBaseline                     // Regular text, overriding the style
+	VertAlignSuperscript                  // Raised, smaller text
+	VertAlignSubscript                    // Lowered, smaller text
 )
 
 // HighlightColor represents text highlight/background colors.

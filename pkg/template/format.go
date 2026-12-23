@@ -9,7 +9,7 @@ package template
 import "github.com/mmonterroca/docxgo/v2/domain"
 
 // formatsEqual returns true if two runs have identical visible formatting.
-// It compares the 9 visual formatting attributes plus Language — not
+// It compares the 10 visual formatting attributes plus Language — not
 // visible, but ConsolidateRuns must not merge two runs with different
 // language overrides, since the merge keeps only the leader's formatting
 // (see ConsolidateRuns) and silently discarding one run's Language would
@@ -28,7 +28,20 @@ func formatsEqual(a, b domain.Run) bool {
 		a.Caps() == b.Caps() &&
 		capsSetOf(a) == capsSetOf(b) &&
 		a.Highlight() == b.Highlight() &&
+		visibleVertAlign(a) == visibleVertAlign(b) &&
 		languagesEqual(a.Language(), b.Language())
+}
+
+// visibleVertAlign treats an explicit baseline as unset when the reader found
+// no style it could override. Some editors write the default on part of a
+// paragraph's runs, and telling the two apart would keep a placeholder split
+// across them from being replaced. Any other baseline stays distinct, since
+// merging it could raise or lower text.
+func visibleVertAlign(r domain.Run) domain.VertAlign {
+	if p, ok := r.(interface{ PlainBaseline() bool }); ok && p.PlainBaseline() {
+		return domain.VertAlignInherit
+	}
+	return r.VertAlign()
 }
 
 // capsExplicitSetter mirrors internal/serializer's capsSetter: it exposes

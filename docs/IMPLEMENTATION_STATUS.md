@@ -82,7 +82,7 @@ All development phases have been completed. The library has gone through multipl
   - ✅ Font size (half-points)
   - ✅ Color (RGB hex)
   - ✅ Strikethrough
-  - ✅ Superscript/subscript
+  - ✅ Superscript/subscript (`Run.SetVertAlign`; `Superscript()`/`Subscript()` in the builder)
 - ✅ Paragraph alignment (left, center, right, justify, distribute)
 - ✅ Paragraph styles (40+ built-in styles)
 - ✅ Line spacing
@@ -281,7 +281,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Relationship loading
 - ✅ Paragraph spacing, alignment, and indentation hydration
 - ✅ **Paragraph style preservation** (w:pStyle extraction and application)
-- ✅ Run text + formatting hydration (bold, italic, underline, color, size, highlight, fonts)
+- ✅ Run text + formatting hydration (bold, italic, underline, color, size, highlight, superscript/subscript, fonts)
 - ✅ Run breaks, tabs, and field hydration
 - ✅ Basic table hydration (rows, cells, paragraph content)
 - ✅ Embedded image hydration (inline drawings, media relationship + data registration)
@@ -416,6 +416,14 @@ All development phases have been completed. The library has gone through multipl
 - Like Word, the level of numbering that comes from a paragraph style is the style's `ilvl`; the `pStyle` link on a list level is not used to pick it
 
 **Note**: `Paragraph.Text()` does not include the number or bullet; use `ListItems()` for the label.
+
+---
+
+### 5. Footnotes and Endnotes
+
+**Limitation**: Word footnotes and endnotes are not supported yet: they cannot be created, and the ones in an opened document cannot be read or edited. They are kept on save as long as their paragraph is not edited; editing it drops the reference mark.
+
+**Workaround**: Write the mark as superscript text and add the notes as regular paragraphs at the end of the document. Both can be read back and edited like any other text, but Word does not number them or place them at the bottom of the page.
 
 ---
 

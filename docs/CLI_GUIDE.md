@@ -234,6 +234,7 @@ Returns a map of supported features for the current binary.
   "openLimits": true,
   "lists": true,
   "listRead": true,
+  "vertAlign": true,
   "streaming": false,
   "partialUpdate": false
 }
@@ -1302,6 +1303,7 @@ Content items are passed as an array in `document.create` and `document.addConte
 | `fontSize` | Number | Font size in **points** |
 | `font` | String | Font name (e.g. `"Arial"`) |
 | `highlight` | String | Highlight color (see below) |
+| `vertAlign` | `"superscript"` \| `"subscript"` \| `"baseline"` | Superscript or subscript; `baseline` overrides a style that raises or lowers the text. Any other value is an error. Requires `vertAlign: true` in `system.capabilities` |
 | `hyperlink` | `{ "url": "...", "displayText": "..." }` | Inline hyperlink |
 | `field` | Object | Document field (see below) |
 | `image` | Object | Image (see below) |

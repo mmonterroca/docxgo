@@ -485,6 +485,7 @@ type runItem struct {
 	FontSize  int           `json:"fontSize,omitempty"` // in points
 	Font      string        `json:"font,omitempty"`
 	Highlight string        `json:"highlight,omitempty"`
+	VertAlign string        `json:"vertAlign,omitempty"` // "superscript", "subscript", "baseline"
 	Hyperlink *hyperlinkDef `json:"hyperlink,omitempty"`
 	Field     *fieldDef     `json:"field,omitempty"`
 	Image     *imageDef     `json:"image,omitempty"`
@@ -1792,6 +1793,13 @@ func (s *server) handleApplyPatch(req *Request) Response {
 					fmt.Sprintf("invalid appendParagraph at index %d: %v", i, err), op,
 					map[string]interface{}{"index": i, "applied": applied})
 			}
+			// Validate first: a failed operation must not leave part of its
+			// content in the document.
+			if err := validateParagraphItem(pItem); err != nil {
+				return errorResponseWithData(req.ID, errors.ErrCodeValidation,
+					fmt.Sprintf("failed to apply paragraph at index %d: %v", i, err), op,
+					map[string]interface{}{"index": i, "applied": applied})
+			}
 			para, err := doc.AddParagraph()
 			if err != nil {
 				return errorResponseWithData(req.ID, errors.ErrCodeInternal,
@@ -1809,6 +1817,11 @@ func (s *server) handleApplyPatch(req *Request) Response {
 			if err := json.Unmarshal(raw, &tItem); err != nil {
 				return errorResponseWithData(req.ID, errors.ErrCodeValidation,
 					fmt.Sprintf("invalid appendTable at index %d: %v", i, err), op,
+					map[string]interface{}{"index": i, "applied": applied})
+			}
+			if err := applyTable(docx.NewDocument(), tItem); err != nil {
+				return errorResponseWithData(req.ID, errors.ErrCodeValidation,
+					fmt.Sprintf("failed to apply table at index %d: %v", i, err), op,
 					map[string]interface{}{"index": i, "applied": applied})
 			}
 			if err := applyTable(doc, tItem); err != nil {
@@ -2187,6 +2200,11 @@ func applyRun(para domain.Paragraph, r runItem) error {
 		return run.AddBreak(bt)
 	}
 
+	vertAlign, err := parseVertAlign(r.VertAlign)
+	if err != nil {
+		return err
+	}
+
 	run, err := para.AddRun()
 	if err != nil {
 		return err
@@ -2227,7 +2245,7 @@ func applyRun(para domain.Paragraph, r runItem) error {
 			_ = run.SetHighlight(h)
 		}
 	}
-	return nil
+	return run.SetVertAlign(vertAlign)
 }
 
 // applyField adds a field to a paragraph.
@@ -2598,6 +2616,21 @@ func parseUnderline(s string) (domain.UnderlineStyle, bool) {
 		return domain.UnderlineWave, true
 	}
 	return domain.UnderlineNone, false
+}
+
+func parseVertAlign(s string) (domain.VertAlign, error) {
+	switch strings.ToLower(s) {
+	case "":
+		return domain.VertAlignInherit, nil
+	case "baseline":
+		return domain.VertAlignBaseline, nil
+	case "superscript":
+		return domain.VertAlignSuperscript, nil
+	case "subscript":
+		return domain.VertAlignSubscript, nil
+	default:
+		return domain.VertAlignInherit, fmt.Errorf("unknown vertAlign %q: use superscript, subscript or baseline", s)
+	}
 }
 
 func parseHighlight(s string) (domain.HighlightColor, bool) {

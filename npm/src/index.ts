@@ -32,6 +32,7 @@ export type {
   // Content items
   Alignment,
   UnderlineStyle,
+  VertAlign,
   HighlightColor,
   BreakType,
   SectionBreakType,

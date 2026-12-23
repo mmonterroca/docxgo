@@ -284,6 +284,13 @@ const (
 	WidthTypePct  = "pct"
 )
 
+// OOXML string values for vertical text alignment (w:vertAlign)
+const (
+	VertAlignValueBaseline    = "baseline"
+	VertAlignValueSuperscript = "superscript"
+	VertAlignValueSubscript   = "subscript"
+)
+
 // OOXML string values for highlight colors
 const (
 	HighlightValueNone        = "none"

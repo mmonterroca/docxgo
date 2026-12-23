@@ -153,6 +153,11 @@ func (s *RunSerializer) serializeProperties(run domain.Run) *xml.RunProperties {
 		}
 	}
 
+	// Superscript/subscript
+	if val := vertAlignToString(run.VertAlign()); val != "" {
+		props.VertAlign = &xml.VertAlign{Val: val}
+	}
+
 	// Language override — falls back to the document default (SerializeStyles)
 	// when unset, same Val/EastAsia/Bidi shape.
 	if lang := run.Language(); lang != nil {
@@ -217,6 +222,23 @@ func (s *RunSerializer) underlineStyleToString(style domain.UnderlineStyle) stri
 		return constants.UnderlineValueWave
 	default:
 		return constants.UnderlineValueSingle
+	}
+}
+
+// vertAlignToString returns the w:vertAlign value, or "" when the run does not
+// set one.
+func vertAlignToString(align domain.VertAlign) string {
+	switch align {
+	case domain.VertAlignBaseline:
+		return constants.VertAlignValueBaseline
+	case domain.VertAlignSuperscript:
+		return constants.VertAlignValueSuperscript
+	case domain.VertAlignSubscript:
+		return constants.VertAlignValueSubscript
+	case domain.VertAlignInherit:
+		return ""
+	default:
+		return ""
 	}
 }
 
