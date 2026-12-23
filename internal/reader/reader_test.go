@@ -3981,6 +3981,80 @@ func TestRoundTripMainDocument_ChangingColumnsDropsIncompatibleExplicitLayout(t 
 	}
 }
 
+func TestRoundTripMainDocument_LineNumbering(t *testing.T) {
+	const (
+		margins = `<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>`
+		grid    = `<w:docGrid w:linePitch="360"/>`
+	)
+	set := func(numbering domain.LineNumbering) func(*testing.T, domain.Document) {
+		return func(t *testing.T, doc domain.Document) {
+			if err := doc.Sections()[0].SetLineNumbering(numbering); err != nil {
+				t.Fatalf("SetLineNumbering: %v", err)
+			}
+		}
+	}
+	addParagraph := func(t *testing.T, doc domain.Document) {
+		if _, err := doc.AddParagraph(); err != nil {
+			t.Fatalf("AddParagraph: %v", err)
+		}
+	}
+	changeMargins := func(t *testing.T, doc domain.Document) {
+		changed := doc.Sections()[0].Margins()
+		changed.Left = 2000
+		if err := doc.Sections()[0].SetMargins(changed); err != nil {
+			t.Fatalf("SetMargins: %v", err)
+		}
+	}
+	const custom = `<w:lnNumType w:countBy="5" w:restart="newPage" x:note="keep" xmlns:x="urn:opaque"/>`
+
+	for _, tt := range []struct {
+		name, source string
+		read         domain.LineNumbering
+		edit         func(*testing.T, domain.Document)
+		want         []string // in document order
+		wantNone     bool
+	}{
+		{"kept when text is added", custom, domain.LineNumbering{CountBy: 5, Start: 1}, addParagraph, []string{custom}, false},
+		{"kept when margins change", custom, domain.LineNumbering{CountBy: 5, Start: 1}, changeMargins, []string{`w:left="2000"`, custom}, false},
+		{"added", "", domain.LineNumbering{}, set(domain.LineNumbering{CountBy: 5}), []string{"<w:pgMar", `<w:lnNumType w:countBy="5"`, "<w:docGrid"}, false},
+		{"changed", custom, domain.LineNumbering{CountBy: 5, Start: 1}, set(domain.LineNumbering{CountBy: 1, Start: 3}), []string{`w:countBy="1"`, `x:note="keep"`, "<w:docGrid"}, false},
+		{"turned off", custom, domain.LineNumbering{CountBy: 5, Start: 1}, set(domain.LineNumbering{}), []string{"<w:pgMar", "<w:docGrid"}, true},
+		{"no countBy is off but kept", `<w:lnNumType w:start="4"/>`, domain.LineNumbering{}, changeMargins, []string{`w:left="2000"`, `<w:lnNumType w:start="4"/>`}, false},
+		{"unsupported value is kept", `<w:lnNumType w:countBy="500"/>`, domain.LineNumbering{}, changeMargins, []string{`w:left="2000"`, `<w:lnNumType w:countBy="500"/>`}, false},
+		{"unreadable distance is kept", `<w:lnNumType w:countBy="5" w:distance="1in"/>`, domain.LineNumbering{}, changeMargins, []string{`w:left="2000"`, `<w:lnNumType w:countBy="5" w:distance="1in"/>`}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := reconstructFromBookmarkBody(t, `<w:p><w:r><w:t>Text</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/>`+
+				margins+tt.source+grid+`</w:sectPr>`)
+			if got := doc.Sections()[0].LineNumbering(); got != tt.read {
+				t.Fatalf("LineNumbering = %+v, want %+v", got, tt.read)
+			}
+			tt.edit(t, doc)
+
+			var output bytes.Buffer
+			if _, err := doc.WriteTo(&output); err != nil {
+				t.Fatalf("WriteTo: %v", err)
+			}
+			written := documentXML(t, output.Bytes())
+			rest := written
+			for _, want := range tt.want {
+				at := strings.Index(rest, want)
+				if at < 0 {
+					t.Fatalf("saved document has no %s in the expected order:\n%s", want, written)
+				}
+				rest = rest[at:]
+			}
+			wantCount := 1
+			if tt.wantNone {
+				wantCount = 0
+			}
+			if got := strings.Count(written, "<w:lnNumType"); got != wantCount {
+				t.Errorf("saved document has %d w:lnNumType, want %d:\n%s", got, wantCount, written)
+			}
+		})
+	}
+}
+
 func TestRoundTripMainDocument_ChangingBorderPreservesUnmodeledAttributesPerSide(t *testing.T) {
 	tableXML := `<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="12" w:color="FF0000"/><w:bottom w:val="single" w:sz="8" w:space="13" w:color="00FF00"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>`
 	table, doc := reconstructTableFromXML(t, tableXML)

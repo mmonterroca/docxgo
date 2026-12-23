@@ -199,6 +199,7 @@ new DocumentBuilder(options?: DocumentBuilderOptions)
 | `setAuthor(author)` | Set document author |
 | `setPageSize(size)` | Set page size (`'letter'`, `'A4'`, or `{width, height}`) |
 | `setMargins(margins)` | Set page margins (`'normal'`, `'narrow'`, or custom) |
+| `setLineNumbering(def)` | Number the lines of the first section in the margin (`{ countBy: 5 }`) |
 
 #### Content Building
 
@@ -481,6 +482,7 @@ See the full [CLI Guide](../docs/CLI_GUIDE.md) for detailed parameter schemas.
   pageSize: { width: 12240, height: 15840 },
   orientation: 'landscape',
   margins: { top: 1440, bottom: 1440, left: 1800, right: 1800 },
+  lineNumbering: { countBy: 5, restart: 'newPage' }, // newPage|newSection|continuous
 }
 ```
 

@@ -211,6 +211,11 @@ const (
 	MinColumns = 1
 	MaxColumns = 10 // Maximum columns per page
 
+	// Line numbering
+	MaxLineNumberCountBy  = 100
+	MaxLineNumberStart    = 32767
+	MaxLineNumberDistance = 31680 // twips (22 inches)
+
 	// Color component limits
 	MinColorValue = 0
 	MaxColorValue = 255
@@ -289,6 +294,13 @@ const (
 	VertAlignValueBaseline    = "baseline"
 	VertAlignValueSuperscript = "superscript"
 	VertAlignValueSubscript   = "subscript"
+)
+
+// Line number restart values (w:lnNumType/@w:restart)
+const (
+	LineNumberRestartValueNewPage    = "newPage"
+	LineNumberRestartValueNewSection = "newSection"
+	LineNumberRestartValueContinuous = "continuous"
 )
 
 // OOXML string values for highlight colors

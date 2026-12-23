@@ -28,6 +28,8 @@ export type {
   MarginPreset,
   MarginCustom,
   Margins,
+  LineNumberRestart,
+  LineNumberingDef,
   ThemeName,
   // Content items
   Alignment,

@@ -68,7 +68,10 @@ func sectionPropertiesPolicy() *ooxmlmerge.Policy {
 		ooxmlmerge.PolicyKey(wordName("type")):            attributePolicy(wordName("val")),
 		ooxmlmerge.PolicyKey(wordName("pgSz")):            pgSz,
 		ooxmlmerge.PolicyKey(wordName("pgMar")):           pgMar,
-		ooxmlmerge.PolicyKey(wordName("cols")):            cols,
+		ooxmlmerge.PolicyKey(wordName("lnNumType")): attributePolicy(
+			wordName("countBy"), wordName("start"), wordName("distance"), wordName("restart"),
+		),
+		ooxmlmerge.PolicyKey(wordName("cols")): cols,
 	}
 	ranks := make(map[string]int, len(sectionPropertyRanks))
 	for name, rank := range sectionPropertyRanks {

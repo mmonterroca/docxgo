@@ -235,6 +235,7 @@ Returns a map of supported features for the current binary.
   "lists": true,
   "listRead": true,
   "vertAlign": true,
+  "lineNumbering": true,
   "streaming": false,
   "partialUpdate": false
 }
@@ -311,6 +312,7 @@ Creates a new Word document and returns it as base64 or saves it to a file.
 | `subject` | String | Document subject |
 | `pageSize` | `"A4"` \| `"Letter"` \| `"Legal"` \| `"A3"` \| `"Tabloid"` \| `{width, height}` | Page dimensions (twips) |
 | `margins` | `"normal"` \| `"narrow"` \| `"wide"` \| `{top, bottom, left, right}` | Page margins (twips) |
+| `lineNumbering` | Object | Line numbers in the margin of the first section (see [Section](#section)) |
 | `theme` | `"Corporate"` \| `"Startup"` \| `"Modern"` \| `"Fintech"` \| `"Academic"` | Apply a preset theme |
 
 **Success result:**
@@ -1092,6 +1094,7 @@ Adds a new section to an existing document. Supports page size, margins, orienta
 | `margins` | String/Object | No | Margins preset or `{top, bottom, left, right}` |
 | `orientation` | String | No | `portrait` or `landscape` |
 | `columns` | Number | No | Number of text columns |
+| `lineNumbering` | Object | No | Line numbers in the margin (see [Section](#section)) |
 | `headers` | Object | No | Headers by type (`default`, `first`, `even`) |
 | `footers` | Object | No | Footers by type (`default`, `first`, `even`) |
 
@@ -1427,6 +1430,7 @@ Or with base64 data:
   "margins": { "top": 1440, "bottom": 1440, "left": 1440, "right": 1440 },
   "orientation": "portrait",
   "columns": 2,
+  "lineNumbering": { "countBy": 5, "restart": "newPage" },
   "headers": {
     "default": [
       {
@@ -1449,6 +1453,15 @@ Or with base64 data:
 ```
 
 **Break types:** `nextPage` (default), `continuous`, `evenPage`, `oddPage`
+
+**`lineNumbering` fields:** Word numbers the lines after wrapping the text; lines inside tables, headers and footers are not numbered.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `countBy` | Number | Yes | Show every nth number (1-100): `5` shows 5, 10, 15... |
+| `start` | Number | No | Number of the first line (default 1) |
+| `distance` | Number | No | Space between the numbers and the text, in twips (default: automatic) |
+| `restart` | String | No | `newPage` (default), `newSection` or `continuous` |
 
 **Header/footer keys:** `default`, `first`, `even`
 

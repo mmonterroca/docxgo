@@ -166,6 +166,16 @@ type docOptions struct {
 	PageSize interface{} `json:"pageSize,omitempty"` // string or object
 	Margins  interface{} `json:"margins,omitempty"`  // string or object
 	Theme    string      `json:"theme,omitempty"`
+
+	LineNumbering *lineNumberingDef `json:"lineNumbering,omitempty"`
+}
+
+// lineNumberingDef defines a section's line numbering.
+type lineNumberingDef struct {
+	CountBy  int    `json:"countBy"`
+	Start    *int   `json:"start,omitempty"`    // number of the first line, default 1
+	Distance int    `json:"distance,omitempty"` // in twips; 0 is automatic
+	Restart  string `json:"restart,omitempty"`  // "newPage", "newSection", "continuous"
 }
 
 // openParams are the parameters for document.open.
@@ -572,6 +582,8 @@ type sectionItem struct {
 	BreakType   string                       `json:"breakType,omitempty"` // "nextPage", "continuous", "evenPage", "oddPage"
 	Headers     map[string][]json.RawMessage `json:"headers,omitempty"`
 	Footers     map[string][]json.RawMessage `json:"footers,omitempty"`
+
+	LineNumbering *lineNumberingDef `json:"lineNumbering,omitempty"`
 }
 
 // lineSpacingDef defines line spacing.
@@ -1932,8 +1944,8 @@ func applyDocOptions(doc domain.Document, opts *docOptions) *RPCError {
 		return &RPCError{Code: errors.ErrCodeValidation, Message: err.Error()}
 	}
 
-	// Page size and margins on the default section
-	if opts.PageSize != nil || opts.Margins != nil {
+	// Page size, margins and line numbering on the default section
+	if opts.PageSize != nil || opts.Margins != nil || opts.LineNumbering != nil {
 		sec, err := doc.DefaultSection()
 		if err != nil {
 			return &RPCError{Code: errors.ErrCodeInternal, Message: "failed to get default section: " + err.Error()}
@@ -1946,6 +1958,11 @@ func applyDocOptions(doc domain.Document, opts *docOptions) *RPCError {
 		if opts.Margins != nil {
 			if err := sec.SetMargins(parseMargins(opts.Margins)); err != nil {
 				return &RPCError{Code: errors.ErrCodeValidation, Message: "failed to set margins: " + err.Error()}
+			}
+		}
+		if opts.LineNumbering != nil {
+			if err := applyLineNumbering(sec, opts.LineNumbering); err != nil {
+				return &RPCError{Code: errors.ErrCodeValidation, Message: "failed to set line numbering: " + err.Error()}
 			}
 		}
 	}
@@ -2452,6 +2469,11 @@ func applySection(doc domain.Document, item sectionItem) (err error) {
 			return fmt.Errorf("failed to set columns: %w", err)
 		}
 	}
+	if item.LineNumbering != nil {
+		if err := applyLineNumbering(sec, item.LineNumbering); err != nil {
+			return fmt.Errorf("failed to set line numbering: %w", err)
+		}
+	}
 
 	for hType, content := range item.Headers {
 		header, err := sec.Header(parseHeaderType(hType))
@@ -2616,6 +2638,30 @@ func parseUnderline(s string) (domain.UnderlineStyle, bool) {
 		return domain.UnderlineWave, true
 	}
 	return domain.UnderlineNone, false
+}
+
+func applyLineNumbering(sec domain.Section, def *lineNumberingDef) error {
+	if def.CountBy < 1 {
+		return fmt.Errorf("countBy is required and must be at least 1")
+	}
+	numbering := domain.LineNumbering{CountBy: def.CountBy, Distance: def.Distance}
+	if def.Start != nil {
+		if *def.Start < 1 {
+			return fmt.Errorf("start must be at least 1")
+		}
+		numbering.Start = *def.Start
+	}
+	switch strings.ToLower(def.Restart) {
+	case "", "newpage":
+		numbering.Restart = domain.LineNumberRestartNewPage
+	case "newsection":
+		numbering.Restart = domain.LineNumberRestartNewSection
+	case "continuous":
+		numbering.Restart = domain.LineNumberRestartContinuous
+	default:
+		return fmt.Errorf("unknown restart %q: use newPage, newSection or continuous", def.Restart)
+	}
+	return sec.SetLineNumbering(numbering)
 }
 
 func parseVertAlign(s string) (domain.VertAlign, error) {

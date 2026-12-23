@@ -113,6 +113,17 @@ func (sb *SectionBuilder) Columns(count int) *SectionBuilder {
 	return sb
 }
 
+// LineNumbering numbers the section's lines in the margin.
+func (sb *SectionBuilder) LineNumbering(numbering domain.LineNumbering) *SectionBuilder {
+	if !sb.ensureSection("SectionBuilder.LineNumbering") {
+		return sb
+	}
+	if err := sb.section.SetLineNumbering(numbering); err != nil {
+		sb.recordError(err)
+	}
+	return sb
+}
+
 // Header returns the requested header for direct manipulation.
 func (sb *SectionBuilder) Header(headerType domain.HeaderType) (domain.Header, error) {
 	if sb == nil {

@@ -94,6 +94,7 @@ func capabilitiesMap() map[string]bool {
 		"lists":         true,
 		"listRead":      true,
 		"vertAlign":     true,
+		"lineNumbering": true,
 		"streaming":     false,
 		"partialUpdate": false,
 	}

@@ -2134,6 +2134,15 @@ func (s *DocumentSerializer) serializeSectionProperties(section domain.Section) 
 	}
 	sectPr.SetPageMargins(margins.Top, margins.Right, margins.Bottom, margins.Left, margins.Header, margins.Footer)
 
+	if numbering := section.LineNumbering(); numbering.CountBy > 0 {
+		sectPr.LineNumbers = &xml.LineNumbers{
+			CountBy:  numbering.CountBy,
+			Start:    max(numbering.Start-1, 0),
+			Distance: numbering.Distance,
+			Restart:  s.lineNumberRestartToString(numbering.Restart),
+		}
+	}
+
 	if cols := section.Columns(); cols > 1 {
 		sectPr.SetColumns(cols)
 	}
@@ -2172,6 +2181,19 @@ func (s *DocumentSerializer) serializeSectionProperties(section domain.Section) 
 	}
 
 	return sectPr
+}
+
+func (s *DocumentSerializer) lineNumberRestartToString(restart domain.LineNumberRestart) string {
+	switch restart {
+	case domain.LineNumberRestartNewPage:
+		return constants.LineNumberRestartValueNewPage
+	case domain.LineNumberRestartNewSection:
+		return constants.LineNumberRestartValueNewSection
+	case domain.LineNumberRestartContinuous:
+		return constants.LineNumberRestartValueContinuous
+	default:
+		return constants.LineNumberRestartValueNewPage
+	}
 }
 
 func (s *DocumentSerializer) sectionBreakTypeToString(bt domain.SectionBreakType) string {
