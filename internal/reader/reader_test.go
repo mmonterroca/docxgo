@@ -4017,7 +4017,8 @@ func TestRoundTripMainDocument_LineNumbering(t *testing.T) {
 		{"kept when text is added", custom, domain.LineNumbering{CountBy: 5, Start: 1}, addParagraph, []string{custom}, false},
 		{"kept when margins change", custom, domain.LineNumbering{CountBy: 5, Start: 1}, changeMargins, []string{`w:left="2000"`, custom}, false},
 		{"added", "", domain.LineNumbering{}, set(domain.LineNumbering{CountBy: 5}), []string{"<w:pgMar", `<w:lnNumType w:countBy="5"`, "<w:docGrid"}, false},
-		{"changed", custom, domain.LineNumbering{CountBy: 5, Start: 1}, set(domain.LineNumbering{CountBy: 1, Start: 3}), []string{`w:countBy="1"`, `x:note="keep"`, "<w:docGrid"}, false},
+		{"changed", custom, domain.LineNumbering{CountBy: 5, Start: 1}, set(domain.LineNumbering{CountBy: 1, Start: 3}), []string{"<w:lnNumType", `w:start="2"`, "<w:docGrid"}, false},
+		{"changed keeps unknown attributes", custom, domain.LineNumbering{CountBy: 5, Start: 1}, set(domain.LineNumbering{CountBy: 1}), []string{`x:note="keep"`, "<w:docGrid"}, false},
 		{"turned off", custom, domain.LineNumbering{CountBy: 5, Start: 1}, set(domain.LineNumbering{}), []string{"<w:pgMar", "<w:docGrid"}, true},
 		{"no countBy is off but kept", `<w:lnNumType w:start="4"/>`, domain.LineNumbering{}, changeMargins, []string{`w:left="2000"`, `<w:lnNumType w:start="4"/>`}, false},
 		{"unsupported value is kept", `<w:lnNumType w:countBy="500"/>`, domain.LineNumbering{}, changeMargins, []string{`w:left="2000"`, `<w:lnNumType w:countBy="500"/>`}, false},
@@ -4052,6 +4053,45 @@ func TestRoundTripMainDocument_LineNumbering(t *testing.T) {
 				t.Errorf("saved document has %d w:lnNumType, want %d:\n%s", got, wantCount, written)
 			}
 		})
+	}
+}
+
+// A section that ends inside the document keeps its w:sectPr in a paragraph.
+// Settings back at their defaults must also leave the source element.
+func TestRoundTripMainDocument_LineNumberingInMiddleSection(t *testing.T) {
+	doc := reconstructFromBookmarkBody(t, `<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:lnNumType w:countBy="2" w:start="4" w:distance="360" w:restart="continuous"/></w:sectPr></w:pPr></w:p>
+<w:p><w:r><w:t>Next section</w:t></w:r></w:p>`)
+	want := domain.LineNumbering{CountBy: 2, Start: 5, Distance: 360, Restart: domain.LineNumberRestartContinuous}
+	if got := doc.Sections()[0].LineNumbering(); got != want {
+		t.Fatalf("LineNumbering = %+v, want %+v", got, want)
+	}
+	if err := doc.Sections()[0].SetLineNumbering(domain.LineNumbering{CountBy: 5}); err != nil {
+		t.Fatalf("SetLineNumbering: %v", err)
+	}
+
+	var output bytes.Buffer
+	if _, err := doc.WriteTo(&output); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	written := documentXML(t, output.Bytes())
+	tree, err := parseXMLTree([]byte(written), nil)
+	if err != nil {
+		t.Fatalf("parse resaved document.xml: %v", err)
+	}
+	elem := findDescendant(tree, "lnNumType")
+	if elem == nil {
+		t.Fatalf("resaved document has no w:lnNumType:\n%s", written)
+	}
+	if got, _ := getAttr(elem, "countBy"); got != "5" {
+		t.Errorf("w:countBy = %q, want 5", got)
+	}
+	if got, _ := getAttr(elem, "restart"); got != "newPage" {
+		t.Errorf("w:restart = %q, want newPage", got)
+	}
+	for _, name := range []string{"start", "distance"} {
+		if got, ok := getAttr(elem, name); ok {
+			t.Errorf("w:%s = %q is still there", name, got)
+		}
 	}
 }
 
