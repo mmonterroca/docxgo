@@ -900,7 +900,7 @@ func TestRoundTripMainDocument_AddSectionMovesFinalSectionOpaquePropertiesWithOr
 		if top, _ := getWordAttr(margins, "top"); top != "1800" {
 			t.Errorf("new final section top margin = %q, want 1800", top)
 		}
-		if _, ok := getWordAttr(margins, "gutter"); ok {
+		if gutter, _ := getWordAttr(margins, "gutter"); gutter != "0" {
 			t.Errorf("new final section inherited gutter from original section:\n%s", written)
 		}
 	}

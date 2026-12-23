@@ -117,6 +117,29 @@ func TestSectionProperties_Marshal(t *testing.T) {
 	}
 }
 
+func TestSectionProperties_MarshalWritesGutter(t *testing.T) {
+	sectPr := NewSectionProperties()
+	sectPr.SetPageSize(12240, 15840, false)
+	sectPr.SetPageMargins(1440, 1440, 1440, 1440, 720, 720)
+
+	data, err := xml.Marshal(sectPr)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if !strings.Contains(string(data), `w:gutter="0"`) {
+		t.Errorf("w:pgMar should always carry w:gutter, got: %s", data)
+	}
+
+	sectPr.PageMargins.Gutter = 360
+	data, err = xml.Marshal(sectPr)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if !strings.Contains(string(data), `w:gutter="360"`) {
+		t.Errorf("w:pgMar should carry a non-zero gutter, got: %s", data)
+	}
+}
+
 func TestSectionProperties_HeaderFooterRefs(t *testing.T) {
 	sectPr := NewSectionProperties()
 	sectPr.AddHeaderRef("default", "rId1")

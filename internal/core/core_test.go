@@ -9,6 +9,7 @@ package core_test
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/mmonterroca/docxgo/v2/domain"
 	"github.com/mmonterroca/docxgo/v2/internal/core"
+	"github.com/mmonterroca/docxgo/v2/internal/manager"
 	"github.com/mmonterroca/docxgo/v2/pkg/constants"
 )
 
@@ -1205,5 +1207,26 @@ func TestParagraph_InsertRunAt_OutOfRange(t *testing.T) {
 				t.Errorf("expected error for index %d, got nil", tt.index)
 			}
 		})
+	}
+}
+
+func TestRelationshipManager_AllIsOrderedByID(t *testing.T) {
+	rm := manager.NewRelationshipManager(manager.NewIDGenerator())
+	for i := 0; i < 12; i++ {
+		if _, err := rm.AddHyperlink("https://example.com/" + strings.Repeat("x", i+1)); err != nil {
+			t.Fatalf("AddHyperlink: %v", err)
+		}
+	}
+
+	for run := 0; run < 20; run++ {
+		all := rm.All()
+		if len(all) != 12 {
+			t.Fatalf("All() returned %d relationships, want 12", len(all))
+		}
+		for i, rel := range all {
+			if want := fmt.Sprintf("rId%d", i+1); rel.ID != want {
+				t.Fatalf("All()[%d].ID = %q, want %q (IDs must be in numeric order)", i, rel.ID, want)
+			}
+		}
 	}
 }

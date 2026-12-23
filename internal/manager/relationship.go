@@ -7,6 +7,7 @@
 package manager
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,11 +107,22 @@ func (rm *RelationshipManager) All() []*Relationship {
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
+	return rm.sorted()
+}
+
+// sorted returns the relationships in ID order; the caller holds the lock.
+func (rm *RelationshipManager) sorted() []*Relationship {
 	rels := make([]*Relationship, 0, len(rm.relationships))
 	for _, rel := range rm.relationships {
 		rels = append(rels, rel)
 	}
 
+	sort.Slice(rels, func(i, j int) bool {
+		if len(rels[i].ID) != len(rels[j].ID) {
+			return len(rels[i].ID) < len(rels[j].ID)
+		}
+		return rels[i].ID < rels[j].ID
+	})
 	return rels
 }
 
@@ -205,7 +217,7 @@ func (rm *RelationshipManager) ToXML() *xml.Relationships {
 		Relationships: make([]*xml.Relationship, 0, len(rm.relationships)),
 	}
 
-	for _, rel := range rm.relationships {
+	for _, rel := range rm.sorted() {
 		xmlRel := &xml.Relationship{
 			ID:         rel.ID,
 			Type:       rel.Type,

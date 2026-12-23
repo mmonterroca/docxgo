@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1980,5 +1981,283 @@ func TestTableBuilder_Layout(t *testing.T) {
 	bad.AddTable(1, 1).Layout(domain.TableLayout(7)).End()
 	if _, err := bad.Build(); err == nil {
 		t.Error("Layout with an invalid value did not return an error")
+	}
+}
+
+// buildDeterminismDoc assembles a document that exercises every place where
+// output order used to depend on Go's map iteration order: many styles
+// (built-in and custom), several relationships (hyperlinks) and a table.
+func buildDeterminismDoc(t *testing.T) domain.Document {
+	t.Helper()
+
+	builder := NewDocumentBuilder()
+	builder.SetMetadata(&domain.Metadata{
+		Title:    "Determinism",
+		Creator:  "docxgo",
+		Created:  "2024-01-02T03:04:05Z",
+		Modified: "2024-01-02T03:04:05Z",
+	})
+	builder.AddParagraph().Text("Intro").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	sm := doc.StyleManager()
+	for _, id := range []string{"CustomA", "CustomB", "CustomC", "CustomD", "CustomE"} {
+		style := NewParagraphStyle(id, "Style "+id)
+		if err := style.SetSpacingAfter(120); err != nil {
+			t.Fatalf("SetSpacingAfter: %v", err)
+		}
+		if err := sm.AddStyle(style); err != nil {
+			t.Fatalf("AddStyle(%s): %v", id, err)
+		}
+	}
+
+	for _, url := range []string{
+		"https://example.com/a",
+		"https://example.com/b",
+		"https://example.com/c",
+		"https://example.com/d",
+		"https://example.com/e",
+		"https://example.com/f",
+	} {
+		para, err := doc.AddParagraph()
+		if err != nil {
+			t.Fatalf("AddParagraph: %v", err)
+		}
+		if _, err := para.AddHyperlink(url, url); err != nil {
+			t.Fatalf("AddHyperlink(%s): %v", url, err)
+		}
+	}
+
+	table, err := doc.AddTable(2, 2)
+	if err != nil {
+		t.Fatalf("AddTable: %v", err)
+	}
+	for r := 0; r < 2; r++ {
+		row, err := table.Row(r)
+		if err != nil {
+			t.Fatalf("Row(%d): %v", r, err)
+		}
+		for c := 0; c < 2; c++ {
+			cell, err := row.Cell(c)
+			if err != nil {
+				t.Fatalf("Cell(%d): %v", c, err)
+			}
+			para, err := cell.AddParagraph()
+			if err != nil {
+				t.Fatalf("cell AddParagraph: %v", err)
+			}
+			run, err := para.AddRun()
+			if err != nil {
+				t.Fatalf("cell AddRun: %v", err)
+			}
+			run.SetText("cell")
+		}
+	}
+
+	return doc
+}
+
+// TestWriteTo_IsDeterministic guards against map-iteration order leaking into
+// the package: the same document written repeatedly must be byte-identical,
+// ZIP container included.
+func TestWriteTo_IsDeterministic(t *testing.T) {
+	const runs = 50
+
+	var first []byte
+	for i := 0; i < runs; i++ {
+		var buf bytes.Buffer
+		if _, err := buildDeterminismDoc(t).WriteTo(&buf); err != nil {
+			t.Fatalf("run %d: WriteTo failed: %v", i, err)
+		}
+		if i == 0 {
+			first = buf.Bytes()
+			continue
+		}
+		if !bytes.Equal(first, buf.Bytes()) {
+			t.Fatalf("run %d produced different bytes than run 0 (%d vs %d bytes)", i, buf.Len(), len(first))
+		}
+	}
+}
+
+// Relationships are written in ID order (rId2 before rId10), not in the
+// random order of the map that stores them.
+func TestWriteTo_RelationshipsAreOrderedByID(t *testing.T) {
+	doc := buildDeterminismDoc(t)
+	for i := 0; i < 8; i++ {
+		para, err := doc.AddParagraph()
+		if err != nil {
+			t.Fatalf("AddParagraph: %v", err)
+		}
+		if _, err := para.AddHyperlink("https://example.com/more/"+string(rune('a'+i)), "link"); err != nil {
+			t.Fatalf("AddHyperlink: %v", err)
+		}
+	}
+
+	rels := readZipPart(t, doc, "word/_rels/document.xml.rels")
+	ids := regexp.MustCompile(`Id="rId(\d+)"`).FindAllStringSubmatch(rels, -1)
+	if len(ids) < 12 {
+		t.Fatalf("expected at least 12 relationships to cross the rId9/rId10 boundary, got %d:\n%s", len(ids), rels)
+	}
+
+	prev := 0
+	for _, m := range ids {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatalf("bad relationship id %q: %v", m[0], err)
+		}
+		if n <= prev {
+			t.Fatalf("relationship rId%d written after rId%d; want ascending order:\n%s", n, prev, rels)
+		}
+		prev = n
+	}
+}
+
+// styleFragment extracts the <w:style> element with the given style ID from a
+// styles.xml string.
+func styleFragment(t *testing.T, stylesXML, styleID string) string {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)<w:style [^>]*w:styleId="` + regexp.QuoteMeta(styleID) + `".*?</w:style>`)
+	frag := re.FindString(stylesXML)
+	if frag == "" {
+		t.Fatalf("style %q not found in styles.xml", styleID)
+	}
+	return frag
+}
+
+// A property that is set explicitly on a style is written even when its value
+// equals the library default; otherwise the style would silently inherit the
+// value of its base style instead of the one the caller chose.
+func TestCustomStyle_ExplicitDefaultValuesAreWritten(t *testing.T) {
+	tests := []struct {
+		name string
+		set  func(domain.ParagraphStyle) error
+		want string
+	}{
+		{"font", func(s domain.ParagraphStyle) error { return s.SetFont(domain.Font{Name: "Calibri"}) }, `w:ascii="Calibri"`},
+		{"size", func(s domain.ParagraphStyle) error { return s.SetSize(22) }, `<w:sz w:val="22">`},
+		{"color", func(s domain.ParagraphStyle) error { return s.SetColor(domain.ColorBlack) }, `<w:color w:val="000000">`},
+		{"bold false", func(s domain.ParagraphStyle) error { return s.SetBold(false) }, `<w:b w:val="false">`},
+		{"italic false", func(s domain.ParagraphStyle) error { return s.SetItalic(false) }, `<w:i w:val="false">`},
+		{"spacing before 0", func(s domain.ParagraphStyle) error { return s.SetSpacingBefore(0) }, `w:before="0"`},
+		{"spacing after 0", func(s domain.ParagraphStyle) error { return s.SetSpacingAfter(0) }, `w:after="0"`},
+	}
+
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("Test").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	for i, tt := range tests {
+		style := NewParagraphStyle("Explicit"+string(rune('A'+i)), tt.name)
+		if err := tt.set(style); err != nil {
+			t.Fatalf("%s: setter failed: %v", tt.name, err)
+		}
+		if err := doc.StyleManager().AddStyle(style); err != nil {
+			t.Fatalf("%s: AddStyle failed: %v", tt.name, err)
+		}
+	}
+	untouched := NewParagraphStyle("Untouched", "Untouched")
+	if err := doc.StyleManager().AddStyle(untouched); err != nil {
+		t.Fatalf("AddStyle failed: %v", err)
+	}
+
+	styles := readZipPart(t, doc, "word/styles.xml")
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frag := styleFragment(t, styles, "Explicit"+string(rune('A'+i)))
+			if !strings.Contains(frag, tt.want) {
+				t.Errorf("expected style to contain %s, got:\n%s", tt.want, frag)
+			}
+		})
+	}
+
+	t.Run("unset properties stay omitted", func(t *testing.T) {
+		frag := styleFragment(t, styles, "Untouched")
+		for _, unexpected := range []string{"<w:rPr>", "<w:pPr>", "<w:sz ", "<w:color ", "<w:b "} {
+			if strings.Contains(frag, unexpected) {
+				t.Errorf("style with nothing set must not contain %s, got:\n%s", unexpected, frag)
+			}
+		}
+	})
+}
+
+// Built-in styles hold library defaults, not explicit choices: they are not
+// padded with default values until the caller edits them.
+func TestBuiltInStyle_DefaultValuesWrittenOnlyAfterEdit(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("Test").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	before := readZipPart(t, doc, "word/styles.xml")
+	if frag := styleFragment(t, before, domain.StyleIDHeading6); strings.Contains(frag, `<w:b `) || strings.Contains(frag, `<w:sz `) {
+		t.Errorf("unedited built-in style must not carry default values, got:\n%s", frag)
+	}
+	if frag := styleFragment(t, before, domain.StyleIDNoSpacing); strings.Contains(frag, "<w:pPr>") || strings.Contains(frag, "<w:rPr>") {
+		t.Errorf("unedited NoSpacing style must stay empty, got:\n%s", frag)
+	}
+
+	style, err := doc.StyleManager().GetStyle(domain.StyleIDHeading6)
+	if err != nil {
+		t.Fatalf("GetStyle: %v", err)
+	}
+	ps, ok := style.(domain.ParagraphStyle)
+	if !ok {
+		t.Fatalf("Heading6 is %T, want a paragraph style", style)
+	}
+	if err := ps.SetBold(false); err != nil {
+		t.Fatalf("SetBold: %v", err)
+	}
+
+	after := readZipPart(t, doc, "word/styles.xml")
+	if frag := styleFragment(t, after, domain.StyleIDHeading6); !strings.Contains(frag, `<w:b w:val="false">`) {
+		t.Errorf("edited built-in style must write the explicit value, got:\n%s", frag)
+	}
+}
+
+// w:pgMar always carries w:gutter, as Word writes it, so that a section does
+// not depend on how a consumer treats a missing attribute.
+func TestWriteTo_SectionMarginsWriteGutter(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("Test").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	body := readZipPart(t, doc, "word/document.xml")
+	pgMar := regexp.MustCompile(`<w:pgMar [^>]*>`).FindString(body)
+	if pgMar == "" {
+		t.Fatalf("document.xml has no w:pgMar:\n%s", body)
+	}
+	if !strings.Contains(pgMar, `w:gutter="0"`) {
+		t.Errorf("w:pgMar has no w:gutter, got: %s", pgMar)
+	}
+}
+
+// A tab at the edge of a run is content: without xml:space="preserve" Word
+// trims it like any other surrounding whitespace.
+func TestWriteTo_TabAtTextEdgeIsPreserved(t *testing.T) {
+	builder := NewDocumentBuilder()
+	builder.AddParagraph().Text("\tindented").End()
+	builder.AddParagraph().Text("plain").End()
+	doc, err := builder.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	body := readZipPart(t, doc, "word/document.xml")
+	if !regexp.MustCompile(`<w:t xml:space="preserve">(\t|&#x9;)indented</w:t>`).MatchString(body) {
+		t.Errorf("run starting with a tab must be written with xml:space=\"preserve\":\n%s", body)
+	}
+	if !strings.Contains(body, `<w:t>plain</w:t>`) {
+		t.Errorf("plain run must stay without xml:space:\n%s", body)
 	}
 }

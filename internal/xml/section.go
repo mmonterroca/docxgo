@@ -36,7 +36,7 @@ type PageMargins struct {
 	Left    int      `xml:"w:left,attr"`
 	Header  int      `xml:"w:header,attr"`
 	Footer  int      `xml:"w:footer,attr"`
-	Gutter  int      `xml:"w:gutter,attr,omitempty"`
+	Gutter  int      `xml:"w:gutter,attr"`
 }
 
 // Columns represents w:cols element (column definition).

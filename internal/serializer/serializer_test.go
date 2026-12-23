@@ -108,6 +108,44 @@ func TestRunSerializer_XMLOutput(t *testing.T) {
 	}
 }
 
+func TestRunSerializer_PreservesWhitespaceAtTextEdges(t *testing.T) {
+	tests := []struct {
+		name         string
+		text         string
+		wantPreserve bool
+	}{
+		{"plain text", "foo", false},
+		{"inner space", "foo bar", false},
+		{"inner tab", "foo\tbar", false},
+		{"leading space", " foo", true},
+		{"trailing space", "foo ", true},
+		{"leading tab", "\tfoo", true},
+		{"trailing tab", "foo\t", true},
+		{"only a tab", "\t", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := core.NewDocument()
+			para, _ := doc.AddParagraph()
+			run, _ := para.AddRun()
+			run.SetText(tt.text)
+
+			xmlRun := serializer.NewRunSerializer().Serialize(run)
+			if xmlRun.Text == nil {
+				t.Fatal("expected text to be set")
+			}
+			if xmlRun.Text.Content != tt.text {
+				t.Errorf("text content = %q, want %q", xmlRun.Text.Content, tt.text)
+			}
+			got := xmlRun.Text.Space == "preserve"
+			if got != tt.wantPreserve {
+				t.Errorf("xml:space=preserve = %v for %q, want %v", got, tt.text, tt.wantPreserve)
+			}
+		})
+	}
+}
+
 func TestParagraphSerializer(t *testing.T) {
 	doc := core.NewDocument()
 	para, _ := doc.AddParagraph()
