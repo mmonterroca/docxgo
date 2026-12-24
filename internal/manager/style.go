@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/mmonterroca/docxgo/v2/domain"
+	"github.com/mmonterroca/docxgo/v2/pkg/constants"
 	"github.com/mmonterroca/docxgo/v2/pkg/errors"
 )
 
@@ -310,6 +311,7 @@ func (sm *styleManager) createBuiltInParagraphStyles() {
 	noSpacing.SetBasedOn(domain.StyleIDNormal)
 	noSpacing.SetSpacingBefore(0)
 	noSpacing.SetSpacingAfter(0)
+	noSpacing.SetLineSpacing(constants.DefaultLineSpacing)
 	sm.styles[domain.StyleIDNoSpacing] = noSpacing
 }
 

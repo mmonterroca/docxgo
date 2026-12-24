@@ -39,6 +39,7 @@ type paragraphStyle struct {
 	runUnderline    domain.UnderlineStyle
 	runColor        domain.Color
 	runSize         int
+	explicit        StyleProps
 }
 
 // newParagraphStyle creates a new paragraph style.
@@ -132,6 +133,13 @@ func (ps *paragraphStyle) SetLink(styleID string) error {
 	return nil
 }
 
+// ExplicitProps returns the properties that were set, even to their default.
+func (ps *paragraphStyle) ExplicitProps() StyleProps {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	return ps.explicit
+}
+
 // Font returns the font settings.
 func (ps *paragraphStyle) Font() domain.Font {
 	ps.mu.RLock()
@@ -153,6 +161,7 @@ func (ps *paragraphStyle) SetFont(font domain.Font) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.font = font
+	ps.explicit |= StyleFont
 	return nil
 }
 
@@ -199,6 +208,7 @@ func (ps *paragraphStyle) SetAlignment(align domain.Alignment) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.alignment = align
+	ps.explicit |= StyleAlignment
 	return nil
 }
 
@@ -223,6 +233,7 @@ func (ps *paragraphStyle) SetSpacingBefore(twips int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.spacingBefore = twips
+	ps.explicit |= StyleSpacingBefore
 	return nil
 }
 
@@ -247,6 +258,7 @@ func (ps *paragraphStyle) SetSpacingAfter(twips int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.spacingAfter = twips
+	ps.explicit |= StyleSpacingAfter
 	return nil
 }
 
@@ -271,6 +283,7 @@ func (ps *paragraphStyle) SetLineSpacing(value int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.lineSpacing = value
+	ps.explicit |= StyleLineSpacing
 	return nil
 }
 
@@ -424,6 +437,7 @@ func (ps *paragraphStyle) SetColor(color domain.Color) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.runColor = color
+	ps.explicit |= StyleColor
 	return nil
 }
 
@@ -448,5 +462,6 @@ func (ps *paragraphStyle) SetSize(halfPoints int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.runSize = halfPoints
+	ps.explicit |= StyleSize
 	return nil
 }

@@ -32,7 +32,7 @@ type paragraph struct {
 	fields        []domain.Field
 	images        []domain.Image
 	styleName     string
-	sourceStyle   string // styleName as read from the source file; see bindStyles
+	sourceStyle   string // styleName as read from the source file, until SetStyle; see bindStyles
 	alignment     domain.Alignment
 	indent        domain.Indentation
 	spacingBefore int
@@ -416,6 +416,7 @@ func (p *paragraph) SetStyle(styleName string) error {
 		return errors.InvalidArgument("Paragraph.SetStyle", "styleName", styleName, "style name cannot be empty")
 	}
 	p.styleName = styleName
+	p.sourceStyle = ""
 	return nil
 }
 

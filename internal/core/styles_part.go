@@ -104,7 +104,7 @@ func (d *document) bindStyles(ser *serializer.DocumentSerializer) ([]byte, func(
 		return d.preservedStylesPart, restore
 	}
 
-	b := &styleBinder{part: part, manager: d.styleManager, ser: ser, bound: make(map[string]string)}
+	b := newStyleBinder(part, d.styleManager, ser)
 	originals := make([]string, len(assigned))
 	targets := make([]string, len(assigned))
 	for i, ref := range assigned {
@@ -123,6 +123,33 @@ func (d *document) bindStyles(ser *serializer.DocumentSerializer) ([]byte, func(
 		for i, ref := range assigned {
 			*ref = originals[i]
 		}
+	}
+}
+
+// sourceStyleResolver returns a function that gives the ID, in the source
+// file's styles.xml, of the style a paragraph will have once saved. For a
+// style that will be added, that is the nearest style it is based on.
+func (d *document) sourceStyleResolver() func(domain.Paragraph) string {
+	var b *styleBinder
+	parsed := false
+	return func(para domain.Paragraph) string {
+		p, ok := para.(*paragraph)
+		if !ok {
+			return ""
+		}
+		if p.styleName == "" || p.styleName == p.sourceStyle || len(d.preservedStylesPart) == 0 {
+			return p.styleName
+		}
+		if !parsed {
+			parsed = true
+			if part, err := parseStylesPart(d.preservedStylesPart); err == nil && part != nil {
+				b = newStyleBinder(part, d.styleManager, serializer.NewDocumentSerializer())
+			}
+		}
+		if b == nil {
+			return p.styleName
+		}
+		return b.sourceStyle(p.styleName)
 	}
 }
 
@@ -234,6 +261,31 @@ type styleBinder struct {
 	added   []*xmlstructs.Style
 }
 
+func newStyleBinder(part *stylesPart, styles domain.StyleManager, ser *serializer.DocumentSerializer) *styleBinder {
+	return &styleBinder{part: part, manager: styles, ser: ser, bound: make(map[string]string)}
+}
+
+// sourceStyle returns the style of the file that id stands for or, if it has
+// to be added, the first one it is based on. It returns id when there is none.
+func (b *styleBinder) sourceStyle(id string) string {
+	current := b.bind(id)
+	for range b.added {
+		if b.part.ids[current] {
+			break
+		}
+		for _, def := range b.added {
+			if def.StyleID == current && def.BasedOn != nil {
+				current = def.BasedOn.Val
+				break
+			}
+		}
+	}
+	if b.part.ids[current] {
+		return current
+	}
+	return id
+}
+
 // bind returns the ID to write for id. An ID that neither the file nor the
 // style manager knows is returned unchanged.
 func (b *styleBinder) bind(id string) string {
@@ -258,6 +310,10 @@ func (b *styleBinder) bind(id string) string {
 			b.bound[id] = target
 			return target
 		}
+	}
+	if !b.manager.IsBuiltIn(id) {
+		// As the default it would restyle the paragraphs already in the file.
+		def.Default = nil
 	}
 	if def.Default != nil {
 		if target, ok := b.part.defaults[def.Type]; ok {

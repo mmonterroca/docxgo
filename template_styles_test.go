@@ -67,6 +67,12 @@ func openWithStyles(t *testing.T, styles, sourceStyle string) domain.Document {
 	t.Helper()
 	base := NewDocument()
 	addStyled(t, base, sourceStyle, "source")
+	return reopenWithStyles(t, base, styles)
+}
+
+// reopenWithStyles saves base, replaces its styles.xml and opens the result.
+func reopenWithStyles(t *testing.T, base domain.Document, styles string) domain.Document {
+	t.Helper()
 	data := saveBytes(t, base)
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -286,4 +292,156 @@ func TestOpenedDocument_AddsStylesToWordFile(t *testing.T) {
 	if strings.Contains(added, "xmlns") {
 		t.Errorf("redundant namespace declarations:\n%s", added)
 	}
+}
+
+// A dangling reference read from the file stays as it is, but assigning the
+// same ID again is a request to fix it.
+func TestOpenedDocument_ReassigningTheSameStyle(t *testing.T) {
+	doc := openWithStyles(t, germanStyles, domain.StyleIDHeading1)
+	if err := doc.Paragraphs()[0].SetStyle(domain.StyleIDHeading1); err != nil {
+		t.Fatalf("SetStyle: %v", err)
+	}
+	if got := matches(pStyleRe, zipPart(t, saveBytes(t, doc), "word/document.xml")); got != "berschrift1" {
+		t.Errorf("paragraph styles = %q", got)
+	}
+
+	base := NewDocument()
+	tbl, err := base.AddTable(1, 1)
+	if err != nil {
+		t.Fatalf("AddTable: %v", err)
+	}
+	if err := tbl.SetStyle(domain.TableStyleGrid); err != nil {
+		t.Fatalf("SetStyle: %v", err)
+	}
+	doc = reopenWithStyles(t, base, germanStyles)
+	if err := doc.Tables()[0].SetStyle(domain.TableStyleGrid); err != nil {
+		t.Fatalf("SetStyle: %v", err)
+	}
+	if got := matches(tblStyleRe, zipPart(t, saveBytes(t, doc), "word/document.xml")); got != "Tabellenraster" {
+		t.Errorf("table styles = %q", got)
+	}
+}
+
+// addedStyle returns the definition of id that saving added to doc's file.
+func addedStyle(t *testing.T, doc domain.Document, id string) string {
+	t.Helper()
+	styles := string(zipPart(t, saveBytes(t, doc), "word/styles.xml"))
+	start := strings.Index(styles, `<w:style w:type="paragraph" w:styleId="`+id+`"`)
+	if start < 0 {
+		t.Fatalf("no definition of %s:\n%s", id, styles)
+	}
+	return styles[start : start+strings.Index(styles[start:], "</w:style>")]
+}
+
+// The file's own defaults are not docxgo's, so a value that was set has to be
+// written even when a new document could leave it out.
+func TestOpenedDocument_AddedStylesKeepExplicitValues(t *testing.T) {
+	doc := openWithStyles(t, germanStyles, "")
+	custom := NewParagraphStyle("Manuscript", "Manuscript")
+	for _, err := range []error{
+		custom.SetFont(domain.Font{Name: "Calibri"}),
+		custom.SetSize(22),
+		custom.SetColor(domain.ColorBlack),
+		custom.SetAlignment(domain.AlignmentLeft),
+		custom.SetSpacingAfter(0),
+		custom.SetLineSpacing(360),
+		doc.StyleManager().AddStyle(custom),
+		doc.StyleManager().AddStyle(NewParagraphStyle("Bare", "Bare")),
+	} {
+		if err != nil {
+			t.Fatalf("define styles: %v", err)
+		}
+	}
+	addStyled(t, doc, "Manuscript", "custom")
+	addStyled(t, doc, domain.StyleIDNoSpacing, "tight")
+	addStyled(t, doc, "Bare", "bare")
+
+	got := addedStyle(t, doc, "Manuscript")
+	for _, want := range []string{
+		`<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"`,
+		`<w:sz w:val="22"`,
+		`<w:color w:val="000000"`,
+		`<w:jc w:val="left"`,
+		`<w:spacing w:after="0" w:line="360" w:lineRule="auto"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Manuscript lacks %s:\n%s", want, got)
+		}
+	}
+	if got := addedStyle(t, doc, domain.StyleIDNoSpacing); !strings.Contains(got,
+		`<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"`) {
+		t.Errorf("NoSpacing does not reset the spacing:\n%s", got)
+	}
+	// Values nobody set must keep coming from the file.
+	if got := addedStyle(t, doc, "Bare"); strings.Contains(got, "<w:pPr") || strings.Contains(got, "<w:rPr") {
+		t.Errorf("Bare sets properties:\n%s", got)
+	}
+}
+
+func TestOpenedDocument_CustomDefaultStyle(t *testing.T) {
+	noDefault := `<w:styles xmlns:w="` + wordNS + `"></w:styles>`
+	for name, styles := range map[string]string{"file has a default": germanStyles, "file has none": noDefault} {
+		t.Run(name, func(t *testing.T) {
+			doc := openWithStyles(t, styles, "")
+			custom := NewParagraphStyle("Body", "Body")
+			for _, err := range []error{
+				custom.SetIndentation(domain.Indentation{Left: 720}),
+				custom.SetDefault(true),
+				doc.StyleManager().AddStyle(custom),
+			} {
+				if err != nil {
+					t.Fatalf("define style: %v", err)
+				}
+			}
+			addStyled(t, doc, "Body", "text")
+			if got := matches(pStyleRe, zipPart(t, saveBytes(t, doc), "word/document.xml")); got != "Body" {
+				t.Errorf("paragraph styles = %q", got)
+			}
+			got := addedStyle(t, doc, "Body")
+			if !strings.Contains(got, `w:left="720"`) {
+				t.Errorf("indentation lost:\n%s", got)
+			}
+			// Another default would restyle the paragraphs already there.
+			if strings.Contains(got, "w:default") {
+				t.Errorf("added as the default style:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestListItems_StylesAssignedToOpenedDocument(t *testing.T) {
+	replace := make(map[string]string)
+	for _, name := range []string{"document.xml", "styles.xml"} {
+		data, err := os.ReadFile("testdata/lists/" + name)
+		if err != nil {
+			t.Fatalf("read fixture: %v", err)
+		}
+		replace["word/"+name] = strings.ReplaceAll(string(data), `"Heading1"`, `"berschrift1"`)
+	}
+	doc, err := OpenDocumentFromBytes(listFixture(t, replace))
+	if err != nil {
+		t.Fatalf("OpenDocumentFromBytes: %v", err)
+	}
+	custom := NewParagraphStyle("Chapter", "Chapter")
+	if err := custom.SetBasedOn(domain.StyleIDHeading1); err != nil {
+		t.Fatalf("SetBasedOn: %v", err)
+	}
+	if err := doc.StyleManager().AddStyle(custom); err != nil {
+		t.Fatalf("AddStyle: %v", err)
+	}
+	addStyled(t, doc, domain.StyleIDHeading1, "Heading three")
+	addStyled(t, doc, "Chapter", "Heading four")
+	addStyled(t, doc, domain.StyleIDTitle, "Title")
+	addStyled(t, doc, "NotAStyle", "Unknown")
+
+	want := append(append([]listRow(nil), fixtureRows...),
+		listRow{"Heading three", "III.", 4, 0, true},
+		listRow{"Heading four", "IV.", 4, 0, true})
+	assertListRows(t, listRows(doc), want)
+
+	reopened, err := OpenDocumentFromBytes(saveBytes(t, doc))
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	assertListRows(t, listRows(reopened), want)
 }

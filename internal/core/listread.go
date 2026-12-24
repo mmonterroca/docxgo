@@ -63,9 +63,10 @@ func (d *document) ListItems() []domain.ListItem {
 	}
 	model := d.effectiveListModel()
 	counter := listnum.NewCounter(model)
+	styleOf := d.sourceStyleResolver()
 	var items []domain.ListItem
 	visit := func(p domain.Paragraph) {
-		if item, ok := listItemFor(p, model, counter); ok {
+		if item, ok := listItemFor(p, styleOf, model, counter); ok {
 			items = append(items, item)
 		}
 	}
@@ -107,19 +108,16 @@ func visitTableParagraphs(table domain.Table, visit func(domain.Paragraph), dept
 
 // listItemFor resolves a paragraph's numbering, its own or its style's, and
 // advances the counter when it is a list item. A paragraph's own numId 0
-// turns off numbering inherited from its style.
-func listItemFor(p domain.Paragraph, model *listnum.Model, counter *listnum.Counter) (domain.ListItem, bool) {
+// turns off numbering inherited from its style. styleOf returns the ID of the
+// paragraph's style in the source file.
+func listItemFor(p domain.Paragraph, styleOf func(domain.Paragraph) string, model *listnum.Model, counter *listnum.Counter) (domain.ListItem, bool) {
 	if p == nil {
 		return domain.ListItem{}, false
 	}
 	ref, direct := p.Numbering()
 	fromStyle := false
 	if !direct {
-		styleID := ""
-		if sp, ok := p.(interface{ StyleName() string }); ok {
-			styleID = sp.StyleName()
-		}
-		numID, level, ok := model.StyleNumbering(styleID)
+		numID, level, ok := model.StyleNumbering(styleOf(p))
 		if !ok {
 			return domain.ListItem{}, false
 		}

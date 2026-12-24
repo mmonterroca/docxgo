@@ -28,6 +28,7 @@ type characterStyle struct {
 	underline domain.UnderlineStyle
 	color     domain.Color
 	size      int // in half-points
+	explicit  StyleProps
 }
 
 // newCharacterStyle creates a new character style.
@@ -95,6 +96,13 @@ func (cs *characterStyle) SetNext(styleID string) error {
 	)
 }
 
+// ExplicitProps returns the properties that were set, even to their default.
+func (cs *characterStyle) ExplicitProps() StyleProps {
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	return cs.explicit
+}
+
 // Font returns the font settings.
 func (cs *characterStyle) Font() domain.Font {
 	cs.mu.RLock()
@@ -116,6 +124,7 @@ func (cs *characterStyle) SetFont(font domain.Font) error {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	cs.font = font
+	cs.explicit |= StyleFont
 	return nil
 }
 
@@ -207,6 +216,7 @@ func (cs *characterStyle) SetColor(color domain.Color) error {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	cs.color = color
+	cs.explicit |= StyleColor
 	return nil
 }
 
@@ -231,5 +241,6 @@ func (cs *characterStyle) SetSize(halfPoints int) error {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	cs.size = halfPoints
+	cs.explicit |= StyleSize
 	return nil
 }
