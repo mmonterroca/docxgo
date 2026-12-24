@@ -1787,9 +1787,9 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 }
 
 // SerializeStyle converts one style definition to a w:style element for a
-// styles.xml docxgo did not generate. That file has its own defaults, so every
-// value that was set is written, including the ones SerializeStyles leaves out
-// because they match the defaults of a new document.
+// styles.xml docxgo did not generate. That file has its own defaults, so the
+// properties in manager.StyleProps are written whenever they were set, even if
+// SerializeStyles would leave them out for matching a new document's defaults.
 func (s *DocumentSerializer) SerializeStyle(style domain.Style) *xml.Style {
 	var explicit manager.StyleProps
 	if es, ok := style.(interface{ ExplicitProps() manager.StyleProps }); ok {
