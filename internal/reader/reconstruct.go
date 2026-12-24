@@ -2111,6 +2111,12 @@ func (ctx *reconstructContext) applySectionLayout(section domain.Section, sectPr
 		}
 	}
 
+	if numbering, ok := parseLineNumbering(findWordChild(sectPr, "lnNumType")); ok {
+		// A value outside the model's limits is not an error: the section reads
+		// as not numbered and the source element is kept on save.
+		_ = section.SetLineNumbering(numbering)
+	}
+
 	if cols := findWordChild(sectPr, "cols"); cols != nil {
 		if val, ok := parseIntAttr(cols, "num"); ok && val >= 1 {
 			if err := section.SetColumns(val); err != nil {
@@ -2120,6 +2126,53 @@ func (ctx *reconstructContext) applySectionLayout(section domain.Section, sectPr
 	}
 
 	return nil
+}
+
+// parseLineNumbering reads w:lnNumType. It reports false when the element shows
+// no numbers (Word needs w:countBy) or has an attribute it cannot represent.
+func parseLineNumbering(elem *Element) (domain.LineNumbering, bool) {
+	var numbering domain.LineNumbering
+	if elem == nil {
+		return numbering, false
+	}
+
+	countBy, ok := parseIntAttr(elem, "countBy")
+	if !ok || countBy < 1 {
+		return numbering, false
+	}
+	numbering.CountBy = countBy
+
+	numbering.Start = 1
+	if _, present := getWordAttr(elem, "start"); present {
+		start, ok := parseIntAttr(elem, "start")
+		if !ok || start < 0 {
+			return numbering, false
+		}
+		numbering.Start = start + 1 // the file stores one less than the first number
+	}
+
+	if _, present := getWordAttr(elem, "distance"); present {
+		distance, ok := parseIntAttr(elem, "distance")
+		if !ok {
+			return numbering, false
+		}
+		numbering.Distance = distance
+	}
+
+	if restart, present := getWordAttr(elem, "restart"); present {
+		switch restart {
+		case constants.LineNumberRestartValueNewPage:
+			numbering.Restart = domain.LineNumberRestartNewPage
+		case constants.LineNumberRestartValueNewSection:
+			numbering.Restart = domain.LineNumberRestartNewSection
+		case constants.LineNumberRestartValueContinuous:
+			numbering.Restart = domain.LineNumberRestartContinuous
+		default:
+			return numbering, false
+		}
+	}
+
+	return numbering, true
 }
 
 func (ctx *reconstructContext) applySectionHeaders(section domain.Section, sectPr *Element) error {

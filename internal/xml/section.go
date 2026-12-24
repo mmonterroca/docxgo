@@ -16,6 +16,7 @@ type SectionProperties struct {
 	Type        *SectionType `xml:"w:type,omitempty"`
 	PageSize    *PageSize    `xml:"w:pgSz,omitempty"`
 	PageMargins *PageMargins `xml:"w:pgMar,omitempty"`
+	LineNumbers *LineNumbers `xml:"w:lnNumType,omitempty"`
 	Columns     *Columns     `xml:"w:cols,omitempty"`
 }
 
@@ -37,6 +38,15 @@ type PageMargins struct {
 	Header  int      `xml:"w:header,attr"`
 	Footer  int      `xml:"w:footer,attr"`
 	Gutter  int      `xml:"w:gutter,attr,omitempty"`
+}
+
+// LineNumbers represents w:lnNumType element (line numbering).
+type LineNumbers struct {
+	XMLName  xml.Name `xml:"w:lnNumType"`
+	CountBy  int      `xml:"w:countBy,attr"`
+	Start    int      `xml:"w:start,attr,omitempty"`    // One less than the first number shown
+	Distance int      `xml:"w:distance,attr,omitempty"` // Distance from text in twips
+	Restart  string   `xml:"w:restart,attr"`            // newPage, newSection, continuous
 }
 
 // Columns represents w:cols element (column definition).

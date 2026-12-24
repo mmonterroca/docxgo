@@ -3,6 +3,7 @@
 ### Added
 
 - **Superscript and subscript** ([#145](https://github.com/mmonterroca/docxgo/issues/145), reported by [@TLINDEN](https://github.com/TLINDEN)). `Run.SetVertAlign` takes `VertAlignSuperscript` or `VertAlignSubscript` and writes `w:vertAlign`; `Run.VertAlign` reads it back. `VertAlignBaseline` overrides a style that raises or lowers the text, and `VertAlignInherit`, the default, writes nothing. Opening a document now reads `w:vertAlign`, so a superscript in a paragraph that is edited is no longer lost on save, and template consolidation does not merge superscript or subscript with regular text. The builder gets `ParagraphBuilder.Superscript()` and `Subscript()`, and CLI runs and the Node.js `RunDef` take `vertAlign` (`"superscript"`, `"subscript"` or `"baseline"`); `system.capabilities` reports `vertAlign: true`.
+- **Line numbering** ([#151](https://github.com/mmonterroca/docxgo/issues/151), requested by [@TLINDEN](https://github.com/TLINDEN)). `Section.SetLineNumbering(domain.LineNumbering{CountBy: 5})` writes `w:lnNumType`, and Word shows the numbers next to the lines it lays out, without moving the text. `Start` is the first number shown, `Distance` the space to the text, and `Restart` makes the count start again on each page (the default), on each section, or never. `Section.LineNumbering` reads the setting from an opened document. A `w:lnNumType` the model cannot represent reads as off and is kept on save, so setting the zero value does not remove it. The builder gets `SectionBuilder.LineNumbering`. The CLI takes `lineNumbering` in the `document.create` options, `section.add` and section items, and `system.capabilities` reports `lineNumbering: true`; the Node.js wrapper types it and adds `DocumentBuilder.setLineNumbering()`.
 
 ### Fixed
 
@@ -14,6 +15,7 @@
 ### Compatibility
 
 - **`domain.Run` has two new methods, `VertAlign` and `SetVertAlign`.** Code that only calls the interface compiles unchanged; a type of your own that implements `domain.Run` must add both. Embedding `domain.Run` in your type is unaffected.
+- **`domain.Section` has two new methods, `LineNumbering` and `SetLineNumbering`.** As above, only a type of your own that implements `domain.Section` without embedding it must add them.
 
 ---
 

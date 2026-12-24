@@ -146,6 +146,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Page orientation (portrait, landscape)
 - ✅ Page margins (top, right, bottom, left, header, footer)
 - ✅ Column layout (1-10 columns)
+- ✅ Line numbering (interval, first number, distance, restart)
 - ✅ Headers and footers:
   - ✅ Default header/footer
   - ✅ First page header/footer

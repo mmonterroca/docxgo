@@ -2843,6 +2843,64 @@ func TestHandleSectionAdd(t *testing.T) {
 	}
 }
 
+func TestLineNumbering_CreateAddAndPatch(t *testing.T) {
+	s := newServer()
+	numbering := func(countBy int, restart string) map[string]interface{} {
+		return map[string]interface{}{"countBy": countBy, "start": 1, "restart": restart}
+	}
+	created := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{
+		"options": map[string]interface{}{"lineNumbering": numbering(5, "newPage")},
+	}))
+	if created.Error != nil {
+		t.Fatalf("document.create: %+v", created.Error)
+	}
+	docID := created.Result.(map[string]interface{})["documentId"].(string)
+
+	if resp := s.dispatch(makeRequest(2, "section.add", map[string]interface{}{
+		"documentId": docID, "lineNumbering": numbering(2, "newSection"),
+	})); resp.Error != nil {
+		t.Fatalf("section.add: %+v", resp.Error)
+	}
+	if resp := s.dispatch(makeRequest(3, "document.applyPatch", map[string]interface{}{
+		"documentId": docID,
+		"operations": []interface{}{map[string]interface{}{"op": "appendSection", "lineNumbering": numbering(3, "continuous")}},
+	})); resp.Error != nil {
+		t.Fatalf("applyPatch: %+v", resp.Error)
+	}
+
+	for _, bad := range []map[string]interface{}{
+		{},
+		{"countBy": 101},
+		{"countBy": 1, "start": 0},
+		{"countBy": 1, "restart": "never"},
+	} {
+		if resp := s.dispatch(makeRequest(4, "section.add", map[string]interface{}{
+			"documentId": docID, "lineNumbering": bad,
+		})); resp.Error == nil {
+			t.Errorf("section.add accepted lineNumbering %v", bad)
+		}
+		if resp := s.dispatch(makeRequest(5, "document.create", map[string]interface{}{
+			"options": map[string]interface{}{"lineNumbering": bad},
+		})); resp.Error == nil {
+			t.Errorf("document.create accepted lineNumbering %v", bad)
+		}
+	}
+
+	rest := string(documentSavedXML(t, s, docID))
+	if got := strings.Count(rest, "<w:lnNumType"); got != 3 {
+		t.Errorf("saved document has %d w:lnNumType, want 3:\n%s", got, rest)
+	}
+	for _, want := range []string{
+		`w:countBy="5" w:restart="newPage"`, `w:countBy="2" w:restart="newSection"`, `w:countBy="3" w:restart="continuous"`,
+	} {
+		at := strings.Index(rest, want)
+		if at < 0 {
+			t.Fatalf("saved document has no %s in the expected order", want)
+		}
+		rest = rest[at:]
+	}
+}
+
 // TestHandleSectionAdd_RollsBackOnHeaderContentError pins that a rejected
 // section.add leaves the document's Sections() exactly as it was before the
 // call. applySection's AddSectionWithBreak attaches the new section to the
@@ -3101,6 +3159,9 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	}
 	if !result["vertAlign"] {
 		t.Error("expected vertAlign capability to be true")
+	}
+	if !result["lineNumbering"] {
+		t.Error("expected lineNumbering capability to be true")
 	}
 }
 
