@@ -222,6 +222,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Modify existing documents (add/edit content)
 - ✅ Style preservation (all paragraph and character styles)
 - ✅ Custom styles preservation during round-trip
+- ✅ Styles assigned to an opened document: uses the file's own version, or adds the missing definition
 - ✅ Hyperlink RelationshipID preservation
 - ✅ Drawing/image position serialization
 - ✅ Internal hyperlink anchors

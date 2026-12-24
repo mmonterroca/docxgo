@@ -214,6 +214,10 @@ func ReconstructDocument(parsed *ParsedPackage) (domain.Document, error) {
 		}
 	}
 
+	if snapshotter, ok := doc.(interface{ SnapshotStyleReferences() }); ok {
+		snapshotter.SnapshotStyleReferences()
+	}
+
 	// Record what each header and footer looks like straight out of
 	// hydration, so the writer can tell an untouched part (write its
 	// preserved bytes back verbatim) from an edited one (regenerate it, or
