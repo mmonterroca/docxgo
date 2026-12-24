@@ -1785,6 +1785,11 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 	return xmlStyles
 }
 
+// SerializeStyle converts one style definition to its w:style element.
+func (s *DocumentSerializer) SerializeStyle(style domain.Style) *xml.Style {
+	return s.serializeStyle(style)
+}
+
 func (s *DocumentSerializer) serializeStyle(style domain.Style) *xml.Style {
 	if style == nil {
 		return nil

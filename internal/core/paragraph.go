@@ -32,6 +32,7 @@ type paragraph struct {
 	fields        []domain.Field
 	images        []domain.Image
 	styleName     string
+	sourceStyle   string // styleName as read from the source file; see bindStyles
 	alignment     domain.Alignment
 	indent        domain.Indentation
 	spacingBefore int

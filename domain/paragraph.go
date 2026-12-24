@@ -54,7 +54,9 @@ type Paragraph interface {
 	// Style returns the style applied to this paragraph.
 	Style() Style
 
-	// SetStyle applies a named style to the paragraph.
+	// SetStyle applies a style by ID, such as StyleIDHeading1. In a document
+	// opened from a file, saving uses the file's own version of the style, even
+	// under a localized ID, and adds the definition if the file has none.
 	SetStyle(styleName string) error
 
 	// Alignment returns the paragraph's horizontal alignment.

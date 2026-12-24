@@ -21,6 +21,7 @@ type table struct {
 	width        domain.TableWidth
 	alignment    domain.Alignment
 	style        domain.TableStyle
+	sourceStyle  string // style.Name as read from the source file; see bindStyles
 	borders      domain.TableLevelBorders
 	layout       domain.TableLayout
 	idGen        *manager.IDGenerator
