@@ -47,7 +47,7 @@
   "devDependencies": {
     "@types/node": "^25.3.3",
     "tsx": "^4.7.0",
-    "typescript": "^5.4.0"
+    "typescript": "^7.1.2"
   },
   "optionalDependencies": {
     "@mmonterroca/docxgo-darwin-arm64": "2.20.0",
