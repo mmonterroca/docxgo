@@ -142,8 +142,8 @@ review before merge — required checks are the actual merge gate.
 #### 9. Release Process
 
 Periodically, maintainers will:
-1. Tag `master` with the next semantic version
-2. Create GitHub release with changelog (this triggers automated binary builds and npm publishing)
+1. Open a release PR that bumps the version, dates the `Unreleased` section of the CHANGELOG and adds the release notes in `docs/releases/vX.Y.Z.md`
+2. Tag the merge commit on `master` with the version. The tag builds the binaries, creates the GitHub release and publishes to npm
 
 ## What We're Looking For
 
