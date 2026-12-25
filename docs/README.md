@@ -228,4 +228,4 @@ See: IMPLEMENTATION_STATUS.md - Features list
 ---
 
 **Last Updated**: November 2026  
-**Documentation Version**: v2.19.0
+**Documentation Version**: v2.20.0
