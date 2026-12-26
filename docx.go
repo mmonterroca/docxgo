@@ -95,7 +95,7 @@ func reconstructFromPackage(pkg *reader.Package, cfg openConfig, op string) (dom
 }
 
 // Version is the library version.
-const Version = "2.19.0"
+const Version = "2.20.0"
 
 // Common color constants exported for convenience.
 var (
@@ -131,6 +131,15 @@ const (
 	UnderlineDotted = domain.UnderlineDotted
 	UnderlineDashed = domain.UnderlineDashed
 	UnderlineWave   = domain.UnderlineWave
+)
+
+// Superscript and subscript constants for Run.SetVertAlign, exported for
+// convenience.
+const (
+	VertAlignInherit     = domain.VertAlignInherit
+	VertAlignBaseline    = domain.VertAlignBaseline
+	VertAlignSuperscript = domain.VertAlignSuperscript
+	VertAlignSubscript   = domain.VertAlignSubscript
 )
 
 // Common break type constants exported for convenience.

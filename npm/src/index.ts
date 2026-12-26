@@ -28,10 +28,13 @@ export type {
   MarginPreset,
   MarginCustom,
   Margins,
+  LineNumberRestart,
+  LineNumberingDef,
   ThemeName,
   // Content items
   Alignment,
   UnderlineStyle,
+  VertAlign,
   HighlightColor,
   BreakType,
   SectionBreakType,

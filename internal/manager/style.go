@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/mmonterroca/docxgo/v2/domain"
+	"github.com/mmonterroca/docxgo/v2/pkg/constants"
 	"github.com/mmonterroca/docxgo/v2/pkg/errors"
 )
 
@@ -98,7 +99,7 @@ func (sm *styleManager) initializeBuiltInStyles() {
 	// Values of built-in styles are defaults, not explicit choices of the caller
 	for _, style := range sm.styles {
 		if ps, ok := style.(*paragraphStyle); ok {
-			ps.set = 0
+			ps.edited = 0
 		}
 	}
 
@@ -318,6 +319,7 @@ func (sm *styleManager) createBuiltInParagraphStyles() {
 	noSpacing.SetBasedOn(domain.StyleIDNormal)
 	noSpacing.SetSpacingBefore(0)
 	noSpacing.SetSpacingAfter(0)
+	noSpacing.SetLineSpacing(constants.DefaultLineSpacing)
 	sm.styles[domain.StyleIDNoSpacing] = noSpacing
 }
 

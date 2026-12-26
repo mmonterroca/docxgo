@@ -33,6 +33,14 @@ type Section interface {
 	// SetColumns sets the number of columns.
 	SetColumns(count int) error
 
+	// LineNumbering returns the section's line numbering. The zero value means
+	// lines are not numbered.
+	LineNumbering() LineNumbering
+
+	// SetLineNumbering numbers the section's lines in the margin. Word counts
+	// the lines after wrapping the text. The zero value turns numbering off.
+	SetLineNumbering(numbering LineNumbering) error
+
 	// Header returns the header for this section.
 	Header(headerType HeaderType) (Header, error)
 
@@ -105,6 +113,31 @@ var DefaultMargins = Margins{
 	Header: 720,
 	Footer: 720,
 }
+
+// LineNumbering describes the line numbers Word shows next to the text. Lines
+// inside tables, headers and footers are not numbered.
+type LineNumbering struct {
+	// CountBy shows a number on every line whose number is a multiple of it:
+	// 1 numbers every line, 5 shows 5, 10, 15 and so on (1-100).
+	CountBy int
+	// Start is the number of the first line (1-32767). 0 means 1.
+	Start int
+	// Distance is the space between the numbers and the text, in twips
+	// (0-31680). 0 lets Word choose it.
+	Distance int
+	// Restart sets where the count starts again. The default is every page.
+	Restart LineNumberRestart
+}
+
+// LineNumberRestart sets where line numbering starts again.
+type LineNumberRestart int
+
+// Line number restart constants.
+const (
+	LineNumberRestartNewPage    LineNumberRestart = iota // Restart on each page
+	LineNumberRestartNewSection                          // Restart at the start of the section
+	LineNumberRestartContinuous                          // Continue from the previous section
+)
 
 // Orientation represents page orientation.
 type Orientation int

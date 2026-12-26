@@ -25,7 +25,8 @@ type Run struct {
 	InstrText *InstrText `xml:"w:instrText,omitempty"`
 }
 
-// RunProperties represents w:rPr element (run properties).
+// RunProperties represents w:rPr element (run properties). CT_RPr is a
+// sequence, so the fields follow the schema order.
 type RunProperties struct {
 	XMLName   xml.Name   `xml:"w:rPr"`
 	Style     *RunStyle  `xml:"w:rStyle,omitempty"`
@@ -37,8 +38,9 @@ type RunProperties struct {
 	Color     *Color     `xml:"w:color,omitempty"`
 	Size      *HalfPt    `xml:"w:sz,omitempty"`
 	SizeCS    *HalfPt    `xml:"w:szCs,omitempty"` // Complex script size
-	Underline *Underline `xml:"w:u,omitempty"`
 	Highlight *Highlight `xml:"w:highlight,omitempty"`
+	Underline *Underline `xml:"w:u,omitempty"`
+	VertAlign *VertAlign `xml:"w:vertAlign,omitempty"`
 	Lang      *Language  `xml:"w:lang,omitempty"`
 }
 
@@ -86,6 +88,11 @@ type Language struct {
 
 // Highlight represents w:highlight element.
 type Highlight struct {
+	Val string `xml:"w:val,attr"`
+}
+
+// VertAlign represents w:vertAlign element (superscript/subscript).
+type VertAlign struct {
 	Val string `xml:"w:val,attr"`
 }
 

@@ -1,3 +1,24 @@
+## v2.20.0 - 2026-12-25
+
+### Added
+
+- **Superscript and subscript** ([#145](https://github.com/mmonterroca/docxgo/issues/145), reported by [@TLINDEN](https://github.com/TLINDEN)). `Run.SetVertAlign` takes `VertAlignSuperscript` or `VertAlignSubscript` and writes `w:vertAlign`; `Run.VertAlign` reads it back. `VertAlignBaseline` overrides a style that raises or lowers the text, and `VertAlignInherit`, the default, writes nothing. Opening a document now reads `w:vertAlign`, so a superscript in a paragraph that is edited is no longer lost on save, and template consolidation does not merge superscript or subscript with regular text. The builder gets `ParagraphBuilder.Superscript()` and `Subscript()`, and CLI runs and the Node.js `RunDef` take `vertAlign` (`"superscript"`, `"subscript"` or `"baseline"`); `system.capabilities` reports `vertAlign: true`.
+- **Line numbering** ([#151](https://github.com/mmonterroca/docxgo/issues/151), requested by [@TLINDEN](https://github.com/TLINDEN)). `Section.SetLineNumbering(domain.LineNumbering{CountBy: 5})` writes `w:lnNumType`, and Word shows the numbers next to the lines it lays out, without moving the text. `Start` is the first number shown, `Distance` the space to the text, and `Restart` makes the count start again on each page (the default), on each section, or never. `Section.LineNumbering` reads the setting from an opened document. A `w:lnNumType` the model cannot represent reads as off and is kept on save, so setting the zero value does not remove it. The builder gets `SectionBuilder.LineNumbering`. The CLI takes `lineNumbering` in the `document.create` options, `section.add` and section items, and `system.capabilities` reports `lineNumbering: true`; the Node.js wrapper types it and adds `DocumentBuilder.setLineNumbering()`.
+
+### Fixed
+
+- **Styles work on a document opened from a file that does not define them** ([#151](https://github.com/mmonterroca/docxgo/issues/151), reported by [@TLINDEN](https://github.com/TLINDEN)). Saving an opened document kept its `styles.xml` as it was, so `SetStyle("Heading1")` had no visible effect when the file had no style with that ID. That includes files from a localized Word, which stores the same style as, for example, `berschrift1`. Saving now looks the style up by its built-in name and uses the file's own version; if there is none, it adds the definition, and the styles it is based on, from the document's `StyleManager`. This covers paragraphs and tables in the body, headers, footers and table cells, and custom styles added with `StyleManager.AddStyle`. An added definition states the font, size, color, alignment, spacing and line spacing that were set, even when they match docxgo's own defaults, because the file's defaults can differ. `ListItems` uses the same lookup, so a numbered heading added this way is counted before saving. Existing definitions are not changed, and neither are the style references that were already in the file, unless `SetStyle` is called on them.
+- **Highlighted and underlined text is written in schema order.** A run with both wrote `w:u` before `w:highlight`, but `CT_RPr` is a sequence that puts `w:highlight` first, so the document did not validate against the schema.
+- **A failed `appendParagraph` or `appendTable` in `document.applyPatch` leaves nothing behind.** The operation was applied to the document as it was checked, so an error in a run left an empty paragraph or a partial table. Each one is now validated first, as `paragraph.add` and `table.add` do.
+- **Documentation no longer claims features that did not exist.** `docs/IMPLEMENTATION_STATUS.md` listed superscript and subscript before there was an API for them, and the `07_advanced` example README suggested footnotes, which docxgo cannot create. The status page now lists footnotes and endnotes as a limitation.
+
+### Compatibility
+
+- **`domain.Run` has two new methods, `VertAlign` and `SetVertAlign`.** Code that only calls the interface compiles unchanged; a type of your own that implements `domain.Run` must add both. Embedding `domain.Run` in your type is unaffected.
+- **`domain.Section` has two new methods, `LineNumbering` and `SetLineNumbering`.** As above, only a type of your own that implements `domain.Section` without embedding it must add them.
+
+---
+
 ## v2.19.0 - 2026-12-17
 
 ### Security

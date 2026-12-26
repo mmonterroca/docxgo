@@ -361,12 +361,12 @@ func TestParagraphStyle_Properties(t *testing.T) {
 func TestParagraphStyle_TracksExplicitlySetProperties(t *testing.T) {
 	style := newParagraphStyle("Tracked", "Tracked", false)
 
-	props := []domain.StyleProp{
-		domain.StylePropFont, domain.StylePropSize, domain.StylePropColor, domain.StylePropBold,
-		domain.StylePropItalic, domain.StylePropSpacingBefore, domain.StylePropSpacingAfter,
+	props := []StyleProps{
+		StyleFont, StyleSize, StyleColor, StyleBold,
+		StyleItalic, StyleSpacingBefore, StyleSpacingAfter,
 	}
 	for _, prop := range props {
-		if style.IsSet(prop) {
+		if style.EditedProps().Has(prop) {
 			t.Errorf("IsSet(%d) = true on a new style, want false", prop)
 		}
 	}
@@ -385,11 +385,11 @@ func TestParagraphStyle_TracksExplicitlySetProperties(t *testing.T) {
 		if err := set(); err != nil {
 			t.Fatalf("setter %d error = %v", i, err)
 		}
-		if !style.IsSet(props[i]) {
+		if !style.EditedProps().Has(props[i]) {
 			t.Errorf("IsSet(%d) = false after setting it explicitly, want true", props[i])
 		}
 		for _, other := range props[i+1:] {
-			if style.IsSet(other) {
+			if style.EditedProps().Has(other) {
 				t.Errorf("IsSet(%d) = true before it was set, want false", other)
 			}
 		}
@@ -404,8 +404,8 @@ func TestStyleManager_BuiltInStylesStartWithNothingSet(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if ps.set != 0 {
-			t.Errorf("built-in style %q has set bits %b, want 0 (its values are defaults, not explicit choices)", ps.ID(), ps.set)
+		if ps.edited != 0 {
+			t.Errorf("built-in style %q has set bits %b, want 0 (its values are defaults, not explicit choices)", ps.ID(), ps.edited)
 		}
 	}
 
@@ -418,7 +418,7 @@ func TestStyleManager_BuiltInStylesStartWithNothingSet(t *testing.T) {
 	if err := ps.SetBold(false); err != nil {
 		t.Fatalf("SetBold() error = %v", err)
 	}
-	if !ps.IsSet(domain.StylePropBold) {
+	if !ps.EditedProps().Has(StyleBold) {
 		t.Error("IsSet(StylePropBold) = false after editing a built-in style, want true")
 	}
 }

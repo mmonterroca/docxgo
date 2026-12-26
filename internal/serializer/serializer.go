@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/mmonterroca/docxgo/v2/domain"
+	"github.com/mmonterroca/docxgo/v2/internal/manager"
 	"github.com/mmonterroca/docxgo/v2/internal/xml"
 	"github.com/mmonterroca/docxgo/v2/pkg/color"
 	"github.com/mmonterroca/docxgo/v2/pkg/constants"
@@ -153,6 +154,11 @@ func (s *RunSerializer) serializeProperties(run domain.Run) *xml.RunProperties {
 		}
 	}
 
+	// Superscript/subscript
+	if val := vertAlignToString(run.VertAlign()); val != "" {
+		props.VertAlign = &xml.VertAlign{Val: val}
+	}
+
 	// Language override — falls back to the document default (SerializeStyles)
 	// when unset, same Val/EastAsia/Bidi shape.
 	if lang := run.Language(); lang != nil {
@@ -217,6 +223,23 @@ func (s *RunSerializer) underlineStyleToString(style domain.UnderlineStyle) stri
 		return constants.UnderlineValueWave
 	default:
 		return constants.UnderlineValueSingle
+	}
+}
+
+// vertAlignToString returns the w:vertAlign value, or "" when the run does not
+// set one.
+func vertAlignToString(align domain.VertAlign) string {
+	switch align {
+	case domain.VertAlignBaseline:
+		return constants.VertAlignValueBaseline
+	case domain.VertAlignSuperscript:
+		return constants.VertAlignValueSuperscript
+	case domain.VertAlignSubscript:
+		return constants.VertAlignValueSubscript
+	case domain.VertAlignInherit:
+		return ""
+	default:
+		return ""
 	}
 }
 
@@ -1754,7 +1777,11 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 
 	// Serialize all styles from the style manager
 	for _, style := range styleManager.ListStyles() {
-		xmlStyle := s.serializeStyle(style)
+		var edited manager.StyleProps
+		if es, ok := style.(interface{ EditedProps() manager.StyleProps }); ok {
+			edited = es.EditedProps()
+		}
+		xmlStyle := s.serializeStyle(style, edited)
 		if xmlStyle != nil {
 			xmlStyles.AddStyle(xmlStyle)
 		}
@@ -1763,7 +1790,21 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 	return xmlStyles
 }
 
-func (s *DocumentSerializer) serializeStyle(style domain.Style) *xml.Style {
+// SerializeStyle converts one style definition to a w:style element for a
+// styles.xml docxgo did not generate. That file has its own defaults, so the
+// properties in manager.StyleProps are written whenever they were set, even if
+// SerializeStyles would leave them out for matching a new document's defaults.
+func (s *DocumentSerializer) SerializeStyle(style domain.Style) *xml.Style {
+	var explicit manager.StyleProps
+	if es, ok := style.(interface{ ExplicitProps() manager.StyleProps }); ok {
+		explicit = es.ExplicitProps()
+	}
+	return s.serializeStyle(style, explicit)
+}
+
+// serializeStyle writes the properties in explicit even when they hold the
+// default value.
+func (s *DocumentSerializer) serializeStyle(style domain.Style, explicit manager.StyleProps) *xml.Style {
 	if style == nil {
 		return nil
 	}
@@ -1813,10 +1854,10 @@ func (s *DocumentSerializer) serializeStyle(style domain.Style) *xml.Style {
 	// Serialize properties based on style type
 	switch style.Type() {
 	case domain.StyleTypeParagraph:
-		xmlStyle.ParaProps = s.serializeParagraphStyleProperties(style)
-		xmlStyle.RunProps = s.serializeRunStyleProperties(style)
+		xmlStyle.ParaProps = s.serializeParagraphStyleProperties(style, explicit)
+		xmlStyle.RunProps = s.serializeRunStyleProperties(style, explicit)
 	case domain.StyleTypeCharacter:
-		xmlStyle.RunProps = s.serializeRunStyleProperties(style)
+		xmlStyle.RunProps = s.serializeRunStyleProperties(style, explicit)
 	case domain.StyleTypeTable:
 		xmlStyle.TblPr = s.serializeTableStyleProperties(style)
 	case domain.StyleTypeNumbering:
@@ -1826,7 +1867,7 @@ func (s *DocumentSerializer) serializeStyle(style domain.Style) *xml.Style {
 	return xmlStyle
 }
 
-func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Style) *xml.StyleParagraphProperties {
+func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Style, explicit manager.StyleProps) *xml.StyleParagraphProperties {
 	props := &xml.StyleParagraphProperties{}
 	hasProps := false
 
@@ -1843,7 +1884,7 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	}
 
 	if ps, ok := style.(interface{ SpacingBefore() int }); ok {
-		if spacing := ps.SpacingBefore(); spacing > 0 || styleSet(style, domain.StylePropSpacingBefore) {
+		if spacing := ps.SpacingBefore(); spacing > 0 || explicit.Has(manager.StyleSpacingBefore) {
 			if props.Spacing == nil {
 				props.Spacing = &xml.StyleSpacing{}
 			}
@@ -1853,13 +1894,22 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	}
 
 	if ps, ok := style.(interface{ SpacingAfter() int }); ok {
-		if spacing := ps.SpacingAfter(); spacing > 0 || styleSet(style, domain.StylePropSpacingAfter) {
+		if spacing := ps.SpacingAfter(); spacing > 0 || explicit.Has(manager.StyleSpacingAfter) {
 			if props.Spacing == nil {
 				props.Spacing = &xml.StyleSpacing{}
 			}
 			props.Spacing.After = &spacing
 			hasProps = true
 		}
+	}
+
+	if ps, ok := style.(interface{ LineSpacing() int }); ok && ps.LineSpacing() > 0 && explicit.Has(manager.StyleLineSpacing) {
+		if props.Spacing == nil {
+			props.Spacing = &xml.StyleSpacing{}
+		}
+		props.Spacing.Line = intPtr(ps.LineSpacing())
+		props.Spacing.LineRule = "auto"
+		hasProps = true
 	}
 
 	if ps, ok := style.(interface{ KeepNext() bool }); ok {
@@ -1890,7 +1940,7 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	}
 
 	if ps, ok := style.(interface{ Alignment() domain.Alignment }); ok {
-		if align := ps.Alignment(); align != domain.AlignmentLeft {
+		if align := ps.Alignment(); align != domain.AlignmentLeft || explicit.Has(manager.StyleAlignment) {
 			props.Alignment = &xml.Alignment{Val: s.paraSerializer.alignmentToString(align)}
 			hasProps = true
 		}
@@ -1902,19 +1952,13 @@ func (s *DocumentSerializer) serializeParagraphStyleProperties(style domain.Styl
 	return props
 }
 
-// styleSet reports whether the property was set explicitly on a custom or edited style.
-func styleSet(style domain.Style, prop domain.StyleProp) bool {
-	s, ok := style.(interface{ IsSet(domain.StyleProp) bool })
-	return ok && s.IsSet(prop)
-}
-
-func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xml.RunProperties {
+func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style, explicit manager.StyleProps) *xml.RunProperties {
 	props := &xml.RunProperties{}
 	hasProps := false
 
 	// Font
 	font := style.Font()
-	if font.Name != "" && (font.Name != constants.DefaultFontName || styleSet(style, domain.StylePropFont)) {
+	if font.Name != "" && (font.Name != constants.DefaultFontName || explicit.Has(manager.StyleFont)) {
 		props.Font = &xml.Font{
 			ASCII:    font.Name,
 			HAnsi:    font.Name,
@@ -1926,7 +1970,7 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 
 	// Bold
 	if rs, ok := style.(interface{ Bold() bool }); ok {
-		if rs.Bold() || styleSet(style, domain.StylePropBold) {
+		if rs.Bold() || explicit.Has(manager.StyleBold) {
 			props.Bold = &xml.BoolValue{Val: boolPtr(rs.Bold())}
 			hasProps = true
 		}
@@ -1934,7 +1978,7 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 
 	// Italic
 	if rs, ok := style.(interface{ Italic() bool }); ok {
-		if rs.Italic() || styleSet(style, domain.StylePropItalic) {
+		if rs.Italic() || explicit.Has(manager.StyleItalic) {
 			props.Italic = &xml.BoolValue{Val: boolPtr(rs.Italic())}
 			hasProps = true
 		}
@@ -1943,7 +1987,7 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 	// Color
 	if rs, ok := style.(interface{ Color() domain.Color }); ok {
 		color := rs.Color()
-		if color != domain.ColorBlack || styleSet(style, domain.StylePropColor) {
+		if color != domain.ColorBlack || explicit.Has(manager.StyleColor) {
 			props.Color = &xml.Color{
 				Val: fmt.Sprintf("%02X%02X%02X", color.R, color.G, color.B),
 			}
@@ -1953,7 +1997,7 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style) *xm
 
 	// Size
 	if rs, ok := style.(interface{ Size() int }); ok {
-		if size := rs.Size(); size > 0 && (size != constants.DefaultFontSize || styleSet(style, domain.StylePropSize)) {
+		if size := rs.Size(); size > 0 && (size != constants.DefaultFontSize || explicit.Has(manager.StyleSize)) {
 			props.Size = &xml.HalfPt{Val: size}
 			props.SizeCS = &xml.HalfPt{Val: size}
 			hasProps = true
@@ -2118,6 +2162,15 @@ func (s *DocumentSerializer) serializeSectionProperties(section domain.Section) 
 	}
 	sectPr.SetPageMargins(margins.Top, margins.Right, margins.Bottom, margins.Left, margins.Header, margins.Footer)
 
+	if numbering := section.LineNumbering(); numbering.CountBy > 0 {
+		sectPr.LineNumbers = &xml.LineNumbers{
+			CountBy:  numbering.CountBy,
+			Start:    max(numbering.Start-1, 0),
+			Distance: numbering.Distance,
+			Restart:  s.lineNumberRestartToString(numbering.Restart),
+		}
+	}
+
 	if cols := section.Columns(); cols > 1 {
 		sectPr.SetColumns(cols)
 	}
@@ -2156,6 +2209,19 @@ func (s *DocumentSerializer) serializeSectionProperties(section domain.Section) 
 	}
 
 	return sectPr
+}
+
+func (s *DocumentSerializer) lineNumberRestartToString(restart domain.LineNumberRestart) string {
+	switch restart {
+	case domain.LineNumberRestartNewPage:
+		return constants.LineNumberRestartValueNewPage
+	case domain.LineNumberRestartNewSection:
+		return constants.LineNumberRestartValueNewSection
+	case domain.LineNumberRestartContinuous:
+		return constants.LineNumberRestartValueContinuous
+	default:
+		return constants.LineNumberRestartValueNewPage
+	}
 }
 
 func (s *DocumentSerializer) sectionBreakTypeToString(bt domain.SectionBreakType) string {

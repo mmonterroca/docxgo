@@ -55,6 +55,20 @@ export type ThemeName =
   | 'TechPresentation'
   | 'TechDarkMode';
 
+export type LineNumberRestart = 'newPage' | 'newSection' | 'continuous';
+
+/** Numbers Word shows in the margin next to a section's lines. */
+export interface LineNumberingDef {
+  /** Show every nth number: 1 numbers every line, 5 shows 5, 10, 15… (1–100). */
+  countBy: number;
+  /** Number of the first line (default 1). */
+  start?: number;
+  /** Space between the numbers and the text, in twips. Automatic when omitted. */
+  distance?: number;
+  /** Where the count starts again (default `newPage`). */
+  restart?: LineNumberRestart;
+}
+
 /** Document-level options. */
 export interface DocumentOptions {
   title?: string;
@@ -62,6 +76,8 @@ export interface DocumentOptions {
   subject?: string;
   pageSize?: PageSize;
   margins?: Margins;
+  /** Line numbering of the first section. Requires the `lineNumbering` capability. */
+  lineNumbering?: LineNumberingDef;
   theme?: ThemeName;
 }
 
@@ -69,6 +85,8 @@ export interface DocumentOptions {
 
 export type Alignment = 'left' | 'center' | 'right' | 'justify' | 'distribute';
 export type UnderlineStyle = 'none' | 'single' | 'double' | 'thick' | 'dotted' | 'dashed' | 'wave';
+/** Vertical text alignment of a run. `baseline` overrides a style that raises or lowers the text. */
+export type VertAlign = 'superscript' | 'subscript' | 'baseline';
 export type HighlightColor =
   | 'none' | 'yellow' | 'green' | 'cyan' | 'magenta' | 'blue' | 'red'
   | 'darkBlue' | 'darkCyan' | 'darkGreen' | 'darkMagenta' | 'darkRed'
@@ -116,6 +134,8 @@ export interface RunDef {
   fontSize?: number;
   font?: string;
   highlight?: HighlightColor;
+  /** Superscript or subscript. Requires `vertAlign` in `system.capabilities`; older binaries ignore it. */
+  vertAlign?: VertAlign;
   hyperlink?: HyperlinkDef;
   field?: FieldDef;
   image?: ImageDef;
@@ -220,6 +240,7 @@ export interface SectionItem {
   margins?: Margins;
   orientation?: Orientation;
   columns?: number;
+  lineNumbering?: LineNumberingDef;
   headers?: Partial<Record<HeaderFooterType, Array<Omit<ParagraphItem, 'type'>>>>;
   footers?: Partial<Record<HeaderFooterType, Array<Omit<ParagraphItem, 'type'>>>>;
 }
@@ -430,6 +451,7 @@ export interface SectionAddParams {
   margins?: Margins;
   orientation?: Orientation;
   columns?: number;
+  lineNumbering?: LineNumberingDef;
   headers?: Partial<Record<HeaderFooterType, Array<Omit<ParagraphItem, 'type'>>>>;
   footers?: Partial<Record<HeaderFooterType, Array<Omit<ParagraphItem, 'type'>>>>;
 }
@@ -692,6 +714,7 @@ export interface AppendSectionOp extends PatchOperationBase {
   margins?: Margins;
   orientation?: Orientation;
   columns?: number;
+  lineNumbering?: LineNumberingDef;
 }
 
 /** Append a page break. */

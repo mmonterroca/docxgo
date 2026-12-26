@@ -1,6 +1,6 @@
 # docxgo v2 API Guide
 
-**Version**: 2.19.0
+**Version**: 2.20.0
 **Last Updated**: November 2026
 
 ---
@@ -343,6 +343,10 @@ Available methods (both APIs):
 
 .Underline(docx.UnderlineSingle)
 .SetUnderline(domain.UnderlineSingle)
+
+// Superscript and subscript
+.Superscript()        // or .Subscript()
+.SetVertAlign(domain.VertAlignSuperscript)
 ```
 
 **Predefined Colors**:
@@ -689,7 +693,12 @@ section.SetOrientation(domain.OrientationLandscape)
 
 // Set columns
 section.SetColumns(2) // Two-column layout
+
+// Show line numbers 5, 10, 15... in the margin, restarting on each page
+section.SetLineNumbering(domain.LineNumbering{CountBy: 5})
 ```
+
+Word counts the lines after wrapping the text. It does not number lines inside tables, headers or footers. `Start`, `Distance` and `Restart` adjust the first number, the space to the text and where the count starts again; `domain.LineNumbering{}` turns the numbers off. The setting belongs to one section, so set it on every section that needs it.
 
 #### Predefined Page Sizes
 
@@ -1068,4 +1077,4 @@ See [`examples/14_mail_merge/`](../examples/14_mail_merge/) for a complete worki
 ---
 
 **Last Updated**: November 2026
-**Version**: 2.19.0
+**Version**: 2.20.0

@@ -1,0 +1,29 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /npm
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    # The platform binaries are pinned to the release version and only change
+    # as part of a release.
+    ignore:
+      - dependency-name: "@mmonterroca/*"
+    # Major updates still get their own PR.
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]

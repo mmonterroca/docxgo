@@ -161,7 +161,7 @@ When you open `07_advanced_demo.docx` in Microsoft Word:
 
 ### Academic Paper
 - Add bibliography section
-- Include footnotes/endnotes
+- Add notes at the end of the document, marked with superscript numbers (docxgo cannot create Word footnotes yet)
 - Use different heading styles
 - Add figure captions
 

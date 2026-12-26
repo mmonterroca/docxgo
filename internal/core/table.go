@@ -21,6 +21,7 @@ type table struct {
 	width        domain.TableWidth
 	alignment    domain.Alignment
 	style        domain.TableStyle
+	sourceStyle  string // style.Name as read from the source file, until SetStyle; see bindStyles
 	borders      domain.TableLevelBorders
 	layout       domain.TableLayout
 	idGen        *manager.IDGenerator
@@ -151,6 +152,7 @@ func (t *table) Style() domain.TableStyle {
 // SetStyle sets the table style.
 func (t *table) SetStyle(style domain.TableStyle) error {
 	t.style = style
+	t.sourceStyle = ""
 	return nil
 }
 

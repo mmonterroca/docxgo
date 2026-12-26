@@ -1,7 +1,7 @@
 # docxgo v2 Implementation Status
 
 **Last Updated**: December 2026
-**Version**: 2.19.0 (Stable)
+**Version**: 2.20.0 (Stable)
 
 This document tracks the implementation status of all v2 features, helping developers understand what's available, what's in progress, and what's planned.
 
@@ -49,6 +49,7 @@ All development phases have been completed. The library has gone through multipl
 | v2.17.0     | Dec 2026 | Security release: resource limits when opening documents (ZIP decompression, XML elements, attributes and nesting depth) with `OpenOption`s to adjust them, linear-time reconstruction and text parsing, bounded namespace copying on save, `paragraph.remove`/`table.remove` RPC methods |
 | v2.18.0     | Dec 2026 | Bulleted and numbered lists: `Document.NewList`, `NumberingReference.AtLevel`, builder `ListItem`, CLI/RPC `list` content item and Node.js `addList`, with `numbering.xml` written or merged into an existing part (#136) |
 | v2.19.0     | Dec 2026 | Reading lists back: `Document.ListItems` and `Document.ListLevel` with the labels Word shows, including style-inherited numbering, CLI `paragraph.list` list info; fixed table layout (`Table.SetLayout`); `docProps/app.xml` no longer carries a fixed `Company`; patched Go toolchain for CI and release binaries (#136) |
+| v2.20.0     | Dec 2026 | Superscript and subscript (`Run.SetVertAlign`, #145), line numbering in the margin (`Section.SetLineNumbering`, #151), and styles that work on an opened document whose file does not define them (#151) |
 
 ---
 
@@ -82,7 +83,7 @@ All development phases have been completed. The library has gone through multipl
   - ✅ Font size (half-points)
   - ✅ Color (RGB hex)
   - ✅ Strikethrough
-  - ✅ Superscript/subscript
+  - ✅ Superscript/subscript (`Run.SetVertAlign`; `Superscript()`/`Subscript()` in the builder)
 - ✅ Paragraph alignment (left, center, right, justify, distribute)
 - ✅ Paragraph styles (40+ built-in styles)
 - ✅ Line spacing
@@ -146,6 +147,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Page orientation (portrait, landscape)
 - ✅ Page margins (top, right, bottom, left, header, footer)
 - ✅ Column layout (1-10 columns)
+- ✅ Line numbering (interval, first number, distance, restart)
 - ✅ Headers and footers:
   - ✅ Default header/footer
   - ✅ First page header/footer
@@ -222,6 +224,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Modify existing documents (add/edit content)
 - ✅ Style preservation (all paragraph and character styles)
 - ✅ Custom styles preservation during round-trip
+- ✅ Styles assigned to an opened document: uses the file's own version, or adds the missing definition
 - ✅ Hyperlink RelationshipID preservation
 - ✅ Drawing/image position serialization
 - ✅ Internal hyperlink anchors
@@ -281,7 +284,7 @@ All development phases have been completed. The library has gone through multipl
 - ✅ Relationship loading
 - ✅ Paragraph spacing, alignment, and indentation hydration
 - ✅ **Paragraph style preservation** (w:pStyle extraction and application)
-- ✅ Run text + formatting hydration (bold, italic, underline, color, size, highlight, fonts)
+- ✅ Run text + formatting hydration (bold, italic, underline, color, size, highlight, superscript/subscript, fonts)
 - ✅ Run breaks, tabs, and field hydration
 - ✅ Basic table hydration (rows, cells, paragraph content)
 - ✅ Embedded image hydration (inline drawings, media relationship + data registration)
@@ -416,6 +419,14 @@ All development phases have been completed. The library has gone through multipl
 - Like Word, the level of numbering that comes from a paragraph style is the style's `ilvl`; the `pStyle` link on a list level is not used to pick it
 
 **Note**: `Paragraph.Text()` does not include the number or bullet; use `ListItems()` for the label.
+
+---
+
+### 5. Footnotes and Endnotes
+
+**Limitation**: Word footnotes and endnotes are not supported yet: they cannot be created, and the ones in an opened document cannot be read or edited. They are kept on save as long as their paragraph is not edited; editing it drops the reference mark.
+
+**Workaround**: Write the mark as superscript text and add the notes as regular paragraphs at the end of the document. Both can be read back and edited like any other text, but Word does not number them or place them at the bottom of the page.
 
 ---
 

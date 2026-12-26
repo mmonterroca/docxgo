@@ -1211,6 +1211,31 @@ func TestHandleParagraphAdd_IndentSideCanBeSetExplicitlyToZero(t *testing.T) {
 	}
 }
 
+func TestHandleParagraphAdd_VertAlign(t *testing.T) {
+	s, docID := newEditTestDoc(t)
+	add := func(text, align string) *RPCError {
+		return s.dispatch(makeRequest(2, "paragraph.add", map[string]interface{}{
+			"documentId": docID,
+			"runs":       []interface{}{map[string]interface{}{"text": text, "vertAlign": align}},
+		})).Error
+	}
+
+	if err := add("raised", "superscript"); err != nil {
+		t.Fatalf("paragraph.add: %+v", err)
+	}
+	if err := add("rejected", "above"); err == nil {
+		t.Error("paragraph.add accepted an unknown vertAlign")
+	}
+
+	xml := string(documentSavedXML(t, s, docID))
+	if !strings.Contains(xml, `<w:vertAlign w:val="superscript"`) {
+		t.Errorf("saved document has no superscript run:\n%s", xml)
+	}
+	if strings.Contains(xml, "rejected") {
+		t.Error("the rejected run was written")
+	}
+}
+
 // TestHandleParagraphAdd_HyperlinkRunProducesRealLink is the CLI/RPC
 // regression for issue #101. paragraph.add's "runs": [{"hyperlink": {...}}]
 // shortcut (and the identical npm HyperlinkDef surface) is applyRun's only
@@ -2818,6 +2843,64 @@ func TestHandleSectionAdd(t *testing.T) {
 	}
 }
 
+func TestLineNumbering_CreateAddAndPatch(t *testing.T) {
+	s := newServer()
+	numbering := func(countBy int, restart string) map[string]interface{} {
+		return map[string]interface{}{"countBy": countBy, "start": 1, "restart": restart}
+	}
+	created := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{
+		"options": map[string]interface{}{"lineNumbering": numbering(5, "newPage")},
+	}))
+	if created.Error != nil {
+		t.Fatalf("document.create: %+v", created.Error)
+	}
+	docID := created.Result.(map[string]interface{})["documentId"].(string)
+
+	if resp := s.dispatch(makeRequest(2, "section.add", map[string]interface{}{
+		"documentId": docID, "lineNumbering": numbering(2, "newSection"),
+	})); resp.Error != nil {
+		t.Fatalf("section.add: %+v", resp.Error)
+	}
+	if resp := s.dispatch(makeRequest(3, "document.applyPatch", map[string]interface{}{
+		"documentId": docID,
+		"operations": []interface{}{map[string]interface{}{"op": "appendSection", "lineNumbering": numbering(3, "continuous")}},
+	})); resp.Error != nil {
+		t.Fatalf("applyPatch: %+v", resp.Error)
+	}
+
+	for _, bad := range []map[string]interface{}{
+		{},
+		{"countBy": 101},
+		{"countBy": 1, "start": 0},
+		{"countBy": 1, "restart": "never"},
+	} {
+		if resp := s.dispatch(makeRequest(4, "section.add", map[string]interface{}{
+			"documentId": docID, "lineNumbering": bad,
+		})); resp.Error == nil {
+			t.Errorf("section.add accepted lineNumbering %v", bad)
+		}
+		if resp := s.dispatch(makeRequest(5, "document.create", map[string]interface{}{
+			"options": map[string]interface{}{"lineNumbering": bad},
+		})); resp.Error == nil {
+			t.Errorf("document.create accepted lineNumbering %v", bad)
+		}
+	}
+
+	rest := string(documentSavedXML(t, s, docID))
+	if got := strings.Count(rest, "<w:lnNumType"); got != 3 {
+		t.Errorf("saved document has %d w:lnNumType, want 3:\n%s", got, rest)
+	}
+	for _, want := range []string{
+		`w:countBy="5" w:restart="newPage"`, `w:countBy="2" w:restart="newSection"`, `w:countBy="3" w:restart="continuous"`,
+	} {
+		at := strings.Index(rest, want)
+		if at < 0 {
+			t.Fatalf("saved document has no %s in the expected order", want)
+		}
+		rest = rest[at:]
+	}
+}
+
 // TestHandleSectionAdd_RollsBackOnHeaderContentError pins that a rejected
 // section.add leaves the document's Sections() exactly as it was before the
 // call. applySection's AddSectionWithBreak attaches the new section to the
@@ -3073,6 +3156,12 @@ func TestHandleSystemCapabilities(t *testing.T) {
 	}
 	if !result["listRead"] {
 		t.Error("expected listRead capability to be true")
+	}
+	if !result["vertAlign"] {
+		t.Error("expected vertAlign capability to be true")
+	}
+	if !result["lineNumbering"] {
+		t.Error("expected lineNumbering capability to be true")
 	}
 }
 
@@ -3634,6 +3723,35 @@ func TestHandleApplyPatch_UnknownOp(t *testing.T) {
 	// Check that error has data with index
 	if resp.Error.Data == nil {
 		t.Error("expected error data with index")
+	}
+}
+
+func TestHandleApplyPatch_FailedAppendLeavesNothing(t *testing.T) {
+	badRuns := []map[string]interface{}{{"text": "x", "vertAlign": "above"}}
+	for name, op := range map[string]map[string]interface{}{
+		"paragraph": {"op": "appendParagraph", "runs": badRuns},
+		"table": {"op": "appendTable", "rows": []map[string]interface{}{
+			{"cells": []map[string]interface{}{{"paragraphs": []map[string]interface{}{{"runs": badRuns}}}}},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, docID := newEditTestDoc(t)
+			doc, ok := s.getDoc(docID)
+			if !ok {
+				t.Fatal("document not found")
+			}
+			before := len(doc.Blocks())
+			resp := s.dispatch(makeRequest(2, "document.applyPatch", map[string]interface{}{
+				"documentId": docID,
+				"operations": []map[string]interface{}{op},
+			}))
+			if resp.Error == nil {
+				t.Fatal("expected an error for an unknown vertAlign")
+			}
+			if after := len(doc.Blocks()); after != before {
+				t.Errorf("document has %d blocks after the failed operation, want %d", after, before)
+			}
+		})
 	}
 }
 

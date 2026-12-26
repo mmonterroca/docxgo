@@ -29,6 +29,7 @@ type docxSection struct {
 	margins      domain.Margins
 	orientation  domain.Orientation
 	columns      int
+	lineNumbers  domain.LineNumbering
 	headers      map[domain.HeaderType]*docxHeader
 	footers      map[domain.FooterType]*docxFooter
 	idGen        *manager.IDGenerator
@@ -166,6 +167,41 @@ func (s *docxSection) SetColumns(count int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.columns = count
+	return nil
+}
+
+// LineNumbering returns the section's line numbering.
+func (s *docxSection) LineNumbering() domain.LineNumbering {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lineNumbers
+}
+
+// SetLineNumbering sets the section's line numbering.
+func (s *docxSection) SetLineNumbering(numbering domain.LineNumbering) error {
+	const op = "SetLineNumbering"
+
+	if numbering != (domain.LineNumbering{}) {
+		if numbering.CountBy < 1 || numbering.CountBy > constants.MaxLineNumberCountBy {
+			return errors.InvalidArgument(op, "CountBy", numbering.CountBy, "must be between 1 and 100")
+		}
+		if numbering.Start < 0 || numbering.Start > constants.MaxLineNumberStart {
+			return errors.InvalidArgument(op, "Start", numbering.Start, "must be between 1 and 32767, or 0 for the default")
+		}
+		if numbering.Distance < 0 || numbering.Distance > constants.MaxLineNumberDistance {
+			return errors.InvalidArgument(op, "Distance", numbering.Distance, "must be between 0 and 31680 twips")
+		}
+		if numbering.Restart < domain.LineNumberRestartNewPage || numbering.Restart > domain.LineNumberRestartContinuous {
+			return errors.InvalidArgument(op, "Restart", numbering.Restart, "invalid line number restart")
+		}
+		if numbering.Start == 0 {
+			numbering.Start = 1
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lineNumbers = numbering
 	return nil
 }
 

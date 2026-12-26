@@ -113,6 +113,17 @@ func (sb *SectionBuilder) Columns(count int) *SectionBuilder {
 	return sb
 }
 
+// LineNumbering numbers the section's lines in the margin.
+func (sb *SectionBuilder) LineNumbering(numbering domain.LineNumbering) *SectionBuilder {
+	if !sb.ensureSection("SectionBuilder.LineNumbering") {
+		return sb
+	}
+	if err := sb.section.SetLineNumbering(numbering); err != nil {
+		sb.recordError(err)
+	}
+	return sb
+}
+
 // Header returns the requested header for direct manipulation.
 func (sb *SectionBuilder) Header(headerType domain.HeaderType) (domain.Header, error) {
 	if sb == nil {
@@ -570,6 +581,36 @@ func (pb *ParagraphBuilder) Underline(style domain.UnderlineStyle) *ParagraphBui
 	}
 
 	if err := runs[len(runs)-1].SetUnderline(style); err != nil {
+		pb.err = err
+		pb.parent.errors = append(pb.parent.errors, err)
+	}
+
+	return pb
+}
+
+// Superscript raises the last run's text, as in a footnote mark or "x²".
+func (pb *ParagraphBuilder) Superscript() *ParagraphBuilder {
+	return pb.vertAlign("ParagraphBuilder.Superscript", domain.VertAlignSuperscript)
+}
+
+// Subscript lowers the last run's text, as in "H₂O".
+func (pb *ParagraphBuilder) Subscript() *ParagraphBuilder {
+	return pb.vertAlign("ParagraphBuilder.Subscript", domain.VertAlignSubscript)
+}
+
+func (pb *ParagraphBuilder) vertAlign(op string, align domain.VertAlign) *ParagraphBuilder {
+	if pb.err != nil {
+		return pb
+	}
+
+	runs := pb.para.Runs()
+	if len(runs) == 0 {
+		pb.err = errors.InvalidState(op, "no runs to align")
+		pb.parent.errors = append(pb.parent.errors, pb.err)
+		return pb
+	}
+
+	if err := runs[len(runs)-1].SetVertAlign(align); err != nil {
 		pb.err = err
 		pb.parent.errors = append(pb.parent.errors, err)
 	}

@@ -13,6 +13,7 @@ import type {
   SectionBreakType,
   PageSize,
   Margins,
+  LineNumberingDef,
   Orientation,
   HeaderFooterType,
   CreateResult,
@@ -120,6 +121,12 @@ export class DocumentBuilder {
   /** Set page margins. */
   setMargins(margins: Margins): this {
     this.options.margins = margins;
+    return this;
+  }
+
+  /** Number the lines of the first section in the margin. */
+  setLineNumbering(lineNumbering: LineNumberingDef): this {
+    this.options.lineNumbering = lineNumbering;
     return this;
   }
 

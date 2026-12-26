@@ -39,14 +39,8 @@ type paragraphStyle struct {
 	runUnderline    domain.UnderlineStyle
 	runColor        domain.Color
 	runSize         int
-	set             domain.StyleProp
-}
-
-// IsSet reports whether a property was set after the style was created.
-func (ps *paragraphStyle) IsSet(prop domain.StyleProp) bool {
-	ps.mu.RLock()
-	defer ps.mu.RUnlock()
-	return ps.set&prop != 0
+	explicit        StyleProps
+	edited          StyleProps // explicit, minus what the built-in definitions set
 }
 
 // newParagraphStyle creates a new paragraph style.
@@ -140,6 +134,21 @@ func (ps *paragraphStyle) SetLink(styleID string) error {
 	return nil
 }
 
+// ExplicitProps returns the properties that were set, even to their default.
+func (ps *paragraphStyle) ExplicitProps() StyleProps {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	return ps.explicit
+}
+
+// EditedProps returns the properties the caller set, leaving out the values a
+// built-in style starts with.
+func (ps *paragraphStyle) EditedProps() StyleProps {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	return ps.edited
+}
+
 // Font returns the font settings.
 func (ps *paragraphStyle) Font() domain.Font {
 	ps.mu.RLock()
@@ -161,7 +170,8 @@ func (ps *paragraphStyle) SetFont(font domain.Font) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.font = font
-	ps.set |= domain.StylePropFont
+	ps.explicit |= StyleFont
+	ps.edited |= StyleFont
 	return nil
 }
 
@@ -208,6 +218,8 @@ func (ps *paragraphStyle) SetAlignment(align domain.Alignment) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.alignment = align
+	ps.explicit |= StyleAlignment
+	ps.edited |= StyleAlignment
 	return nil
 }
 
@@ -232,7 +244,8 @@ func (ps *paragraphStyle) SetSpacingBefore(twips int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.spacingBefore = twips
-	ps.set |= domain.StylePropSpacingBefore
+	ps.explicit |= StyleSpacingBefore
+	ps.edited |= StyleSpacingBefore
 	return nil
 }
 
@@ -257,7 +270,8 @@ func (ps *paragraphStyle) SetSpacingAfter(twips int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.spacingAfter = twips
-	ps.set |= domain.StylePropSpacingAfter
+	ps.explicit |= StyleSpacingAfter
+	ps.edited |= StyleSpacingAfter
 	return nil
 }
 
@@ -282,6 +296,8 @@ func (ps *paragraphStyle) SetLineSpacing(value int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.lineSpacing = value
+	ps.explicit |= StyleLineSpacing
+	ps.edited |= StyleLineSpacing
 	return nil
 }
 
@@ -381,7 +397,8 @@ func (ps *paragraphStyle) SetBold(bold bool) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.runBold = bold
-	ps.set |= domain.StylePropBold
+	ps.explicit |= StyleBold
+	ps.edited |= StyleBold
 	return nil
 }
 
@@ -397,7 +414,8 @@ func (ps *paragraphStyle) SetItalic(italic bool) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.runItalic = italic
-	ps.set |= domain.StylePropItalic
+	ps.explicit |= StyleItalic
+	ps.edited |= StyleItalic
 	return nil
 }
 
@@ -437,7 +455,8 @@ func (ps *paragraphStyle) SetColor(color domain.Color) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.runColor = color
-	ps.set |= domain.StylePropColor
+	ps.explicit |= StyleColor
+	ps.edited |= StyleColor
 	return nil
 }
 
@@ -462,6 +481,7 @@ func (ps *paragraphStyle) SetSize(halfPoints int) error {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	ps.runSize = halfPoints
-	ps.set |= domain.StylePropSize
+	ps.explicit |= StyleSize
+	ps.edited |= StyleSize
 	return nil
 }

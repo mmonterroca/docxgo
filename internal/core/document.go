@@ -802,6 +802,8 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 
 	// Serialize domain objects to XML structures
 	ser := serializer.NewDocumentSerializer()
+	stylesXML, restoreStyles := d.bindStyles(ser)
+	defer restoreStyles()
 	xmlDoc := ser.SerializeDocument(d)
 	if rawDocument, err := d.composeRoundTripMainDocument(); err != nil {
 		return 0, errors.Wrap(err, "Document.WriteTo")
@@ -882,7 +884,7 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 	regenerated := d.regeneratedHeaderFooterParts(headers, footers)
 
 	// Use preserved styles and parts if available (from reading an existing document)
-	if err := zipWriter.WriteDocument(xmlDoc, rels, coreProps, appProps, styles, mediaFiles, headers, footers, partRels, regenerated, numberingPart, d.preservedStylesPart, writerPreserved); err != nil {
+	if err := zipWriter.WriteDocument(xmlDoc, rels, coreProps, appProps, styles, mediaFiles, headers, footers, partRels, regenerated, numberingPart, stylesXML, writerPreserved); err != nil {
 		return 0, errors.WrapWithCode(err, errors.ErrCodeIO, "Document.WriteTo")
 	}
 
@@ -1113,7 +1115,8 @@ func (d *document) NumberingPartInfo() ([]byte, string) {
 }
 
 // SetPreservedStylesPart stores the original styles.xml bytes from a read document.
-// When set, these bytes are written verbatim to preserve the original document styles.
+// When set, these bytes are written back as they are, with the definitions of
+// newly assigned styles the file does not have added at the end; see bindStyles.
 func (d *document) SetPreservedStylesPart(data []byte) {
 	if d == nil || len(data) == 0 {
 		return

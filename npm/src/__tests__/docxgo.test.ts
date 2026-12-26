@@ -411,6 +411,21 @@ describe('DocumentBuilder', () => {
     doc.dispose();
   });
 
+  it('sends line numbering to the document options', async () => {
+    const result = await doc
+      .setLineNumbering({ countBy: 5, restart: 'newPage' })
+      .addParagraph('Numbered lines.')
+      .create();
+    assert.ok(result.data);
+    doc.reset();
+
+    await assert.rejects(
+      doc.setLineNumbering({ countBy: 101 }).addParagraph('x').create(),
+      /line numbering/,
+    );
+    doc.reset();
+  });
+
   it('creates a simple document to buffer', async () => {
     const result = await doc
       .setTitle('Builder Test')

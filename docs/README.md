@@ -69,6 +69,7 @@ This index helps you find the right documentation for your needs.
 | [CREDITS.md](../CREDITS.md) | Project history & attribution |
 | [LICENSE](../LICENSE) | MIT License |
 | [CHANGELOG.md](../CHANGELOG.md) | Version history |
+| [releases/](./releases/) | Release notes, one file per version |
 
 ---
 
@@ -128,9 +129,12 @@ This index helps you find the right documentation for your needs.
    - Contributors
 
 3. **[CHANGELOG.md](../CHANGELOG.md)** - Version history
-   - Release notes
    - Breaking changes
    - Bug fixes
+
+4. **[releases/](./releases/)** - Release notes
+   - What each version adds, with examples and upgrade steps
+   - Small releases have only a CHANGELOG entry
 
 ---
 
@@ -224,4 +228,4 @@ See: IMPLEMENTATION_STATUS.md - Features list
 ---
 
 **Last Updated**: November 2026  
-**Documentation Version**: v2.19.0
+**Documentation Version**: v2.20.0

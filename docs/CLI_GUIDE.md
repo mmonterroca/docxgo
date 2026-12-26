@@ -68,7 +68,7 @@ Verify the installation:
 
 ```bash
 docxgo version
-# 2.19.0
+# 2.20.0
 ```
 
 ---
@@ -200,7 +200,7 @@ Returns version, protocol version, and platform information.
 ```json
 {
   "name": "docxgo",
-  "version": "2.19.0",
+  "version": "2.20.0",
   "protocolVersion": "1.0",
   "goVersion": "go1.23.0",
   "platform": "darwin",
@@ -234,6 +234,8 @@ Returns a map of supported features for the current binary.
   "openLimits": true,
   "lists": true,
   "listRead": true,
+  "vertAlign": true,
+  "lineNumbering": true,
   "streaming": false,
   "partialUpdate": false
 }
@@ -259,7 +261,7 @@ Executes multiple RPC requests in a single roundtrip. Each sub-request is proces
 {
   "responses": [
     { "result": { "status": "ok" } },
-    { "result": { "name": "docxgo", "version": "2.19.0", ... } },
+    { "result": { "name": "docxgo", "version": "2.20.0", ... } },
     { "error": { "code": "NOT_FOUND", "message": "..." } }
   ]
 }
@@ -310,6 +312,7 @@ Creates a new Word document and returns it as base64 or saves it to a file.
 | `subject` | String | Document subject |
 | `pageSize` | `"A4"` \| `"Letter"` \| `"Legal"` \| `"A3"` \| `"Tabloid"` \| `{width, height}` | Page dimensions (twips) |
 | `margins` | `"normal"` \| `"narrow"` \| `"wide"` \| `{top, bottom, left, right}` | Page margins (twips) |
+| `lineNumbering` | Object | Line numbers in the margin of the first section (see [Section](#section)) |
 | `theme` | `"Corporate"` \| `"Startup"` \| `"Modern"` \| `"Fintech"` \| `"Academic"` | Apply a preset theme |
 
 **Success result:**
@@ -1091,6 +1094,7 @@ Adds a new section to an existing document. Supports page size, margins, orienta
 | `margins` | String/Object | No | Margins preset or `{top, bottom, left, right}` |
 | `orientation` | String | No | `portrait` or `landscape` |
 | `columns` | Number | No | Number of text columns |
+| `lineNumbering` | Object | No | Line numbers in the margin (see [Section](#section)) |
 | `headers` | Object | No | Headers by type (`default`, `first`, `even`) |
 | `footers` | Object | No | Footers by type (`default`, `first`, `even`) |
 
@@ -1302,6 +1306,7 @@ Content items are passed as an array in `document.create` and `document.addConte
 | `fontSize` | Number | Font size in **points** |
 | `font` | String | Font name (e.g. `"Arial"`) |
 | `highlight` | String | Highlight color (see below) |
+| `vertAlign` | `"superscript"` \| `"subscript"` \| `"baseline"` | Superscript or subscript; `baseline` overrides a style that raises or lowers the text. Any other value is an error. Requires `vertAlign: true` in `system.capabilities` |
 | `hyperlink` | `{ "url": "...", "displayText": "..." }` | Inline hyperlink |
 | `field` | Object | Document field (see below) |
 | `image` | Object | Image (see below) |
@@ -1425,6 +1430,7 @@ Or with base64 data:
   "margins": { "top": 1440, "bottom": 1440, "left": 1440, "right": 1440 },
   "orientation": "portrait",
   "columns": 2,
+  "lineNumbering": { "countBy": 5, "restart": "newPage" },
   "headers": {
     "default": [
       {
@@ -1447,6 +1453,15 @@ Or with base64 data:
 ```
 
 **Break types:** `nextPage` (default), `continuous`, `evenPage`, `oddPage`
+
+**`lineNumbering` fields:** Word numbers the lines after wrapping the text; lines inside tables, headers and footers are not numbered.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `countBy` | Number | Yes | Show every nth number (1-100): `5` shows 5, 10, 15... |
+| `start` | Number | No | Number of the first line (default 1) |
+| `distance` | Number | No | Space between the numbers and the text, in twips (default: automatic) |
+| `restart` | String | No | `newPage` (default), `newSection` or `continuous` |
 
 **Header/footer keys:** `default`, `first`, `even`
 
