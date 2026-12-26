@@ -102,7 +102,7 @@ func (rm *RelationshipManager) GetByTarget(target string) (*Relationship, error)
 	return nil, errors.NotFound("RelationshipManager.GetByTarget", "relationship")
 }
 
-// All returns all relationships.
+// All returns all relationships, in ID order.
 func (rm *RelationshipManager) All() []*Relationship {
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()

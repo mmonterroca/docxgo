@@ -1986,7 +1986,8 @@ func TestTableBuilder_Layout(t *testing.T) {
 
 // buildDeterminismDoc assembles a document that exercises every place where
 // output order used to depend on Go's map iteration order: many styles
-// (built-in and custom), several relationships (hyperlinks) and a table.
+// (built-in and custom), several relationships (hyperlinks), images, a table,
+// and every type of header and footer.
 func buildDeterminismDoc(t *testing.T) domain.Document {
 	t.Helper()
 
@@ -2028,6 +2029,44 @@ func buildDeterminismDoc(t *testing.T) domain.Document {
 		}
 		if _, err := para.AddHyperlink(url, url); err != nil {
 			t.Fatalf("AddHyperlink(%s): %v", url, err)
+		}
+	}
+
+	image := encodeTestPNG(t)
+	for i := 0; i < 11; i++ {
+		para, err := doc.AddParagraph()
+		if err != nil {
+			t.Fatalf("AddParagraph: %v", err)
+		}
+		if _, err := para.AddImageFromBytes(image, domain.ImageFormatPNG); err != nil {
+			t.Fatalf("AddImageFromBytes: %v", err)
+		}
+	}
+
+	section, err := doc.DefaultSection()
+	if err != nil {
+		t.Fatalf("DefaultSection: %v", err)
+	}
+	for i := 0; i < 3; i++ {
+		header, err := section.Header(domain.HeaderType(i))
+		if err != nil {
+			t.Fatalf("Header(%d): %v", i, err)
+		}
+		footer, err := section.Footer(domain.FooterType(i))
+		if err != nil {
+			t.Fatalf("Footer(%d): %v", i, err)
+		}
+		for _, part := range []interface {
+			AddParagraph() (domain.Paragraph, error)
+		}{header, footer} {
+			para, err := part.AddParagraph()
+			if err != nil {
+				t.Fatalf("AddParagraph: %v", err)
+			}
+			// A hyperlink gives each part a .rels file of its own.
+			if _, err := para.AddHyperlink("https://example.com/part", "link"); err != nil {
+				t.Fatalf("AddHyperlink: %v", err)
+			}
 		}
 	}
 
@@ -2078,6 +2117,28 @@ func TestWriteTo_IsDeterministic(t *testing.T) {
 		}
 		if !bytes.Equal(first, buf.Bytes()) {
 			t.Fatalf("run %d produced different bytes than run 0 (%d vs %d bytes)", i, buf.Len(), len(first))
+		}
+	}
+}
+
+// Saving an opened document writes back the parts it was read from, which the
+// package also keeps in maps.
+func TestWriteTo_OpenedDocumentIsDeterministic(t *testing.T) {
+	source := saveBytes(t, buildDeterminismDoc(t))
+
+	var first []byte
+	for i := 0; i < 50; i++ {
+		doc, err := OpenDocumentFromBytes(source)
+		if err != nil {
+			t.Fatalf("OpenDocumentFromBytes: %v", err)
+		}
+		got := saveBytes(t, doc)
+		if i == 0 {
+			first = got
+			continue
+		}
+		if !bytes.Equal(first, got) {
+			t.Fatalf("run %d produced different bytes than run 0", i)
 		}
 	}
 }
@@ -2143,6 +2204,8 @@ func TestCustomStyle_ExplicitDefaultValuesAreWritten(t *testing.T) {
 		{"italic false", func(s domain.ParagraphStyle) error { return s.SetItalic(false) }, `<w:i w:val="false">`},
 		{"spacing before 0", func(s domain.ParagraphStyle) error { return s.SetSpacingBefore(0) }, `w:before="0"`},
 		{"spacing after 0", func(s domain.ParagraphStyle) error { return s.SetSpacingAfter(0) }, `w:after="0"`},
+		{"left alignment", func(s domain.ParagraphStyle) error { return s.SetAlignment(domain.AlignmentLeft) }, `<w:jc w:val="left">`},
+		{"single line spacing", func(s domain.ParagraphStyle) error { return s.SetLineSpacing(240) }, `w:line="240"`},
 	}
 
 	builder := NewDocumentBuilder()
