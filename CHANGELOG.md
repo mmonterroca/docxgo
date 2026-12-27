@@ -1,3 +1,11 @@
+## Unreleased
+
+### Fixed
+
+- **Saving a document twice writes the same bytes.** The order of the relationships, of the styles in `styles.xml` and of some parts of the package followed Go's randomized map order, so two saves of one document, or two runs of one program, gave different files with the same content. Relationships are now ordered by ID, styles by ID, and parts and media by name. `StyleManager.ListStyles` and `ListStylesByType` return the styles in that order too.
+
+---
+
 ## v2.20.0 - 2026-12-25
 
 ### Added

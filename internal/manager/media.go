@@ -9,6 +9,7 @@ package manager
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -165,7 +166,7 @@ func (mm *MediaManager) GetByPath(path string) (*MediaFile, error) {
 	return nil, errors.NotFound("MediaManager.GetByPath", "media file")
 }
 
-// All returns all media files.
+// All returns all media files, ordered by path.
 func (mm *MediaManager) All() []*MediaFile {
 	mm.mu.RLock()
 	defer mm.mu.RUnlock()
@@ -174,6 +175,12 @@ func (mm *MediaManager) All() []*MediaFile {
 	for _, file := range mm.files {
 		files = append(files, file)
 	}
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].Path != files[j].Path {
+			return files[i].Path < files[j].Path
+		}
+		return files[i].ID < files[j].ID
+	})
 
 	return files
 }

@@ -7,6 +7,7 @@
 package manager
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,17 +102,41 @@ func (rm *RelationshipManager) GetByTarget(target string) (*Relationship, error)
 	return nil, errors.NotFound("RelationshipManager.GetByTarget", "relationship")
 }
 
-// All returns all relationships.
+// All returns all relationships, ordered by ID.
 func (rm *RelationshipManager) All() []*Relationship {
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
+	return rm.sorted()
+}
+
+// sorted returns the relationships in a fixed order, "rId2" before "rId10", so
+// that saving a document twice writes the same bytes. Callers hold rm.mu.
+func (rm *RelationshipManager) sorted() []*Relationship {
 	rels := make([]*Relationship, 0, len(rm.relationships))
 	for _, rel := range rm.relationships {
 		rels = append(rels, rel)
 	}
-
+	sort.Slice(rels, func(i, j int) bool {
+		a, b := rels[i].ID, rels[j].ID
+		numA, okA := relationshipNumber(a)
+		numB, okB := relationshipNumber(b)
+		if okA && okB && numA != numB {
+			return numA < numB
+		}
+		if okA != okB {
+			return okA
+		}
+		return a < b
+	})
 	return rels
+}
+
+// relationshipNumber returns N for an ID of the form rIdN.
+func relationshipNumber(id string) (uint64, bool) {
+	numeric := strings.TrimPrefix(strings.ToLower(id), strings.ToLower(constants.IDPrefixRel))
+	n, err := strconv.ParseUint(numeric, 10, 64)
+	return n, err == nil
 }
 
 // Count returns the number of relationships.
@@ -187,9 +212,8 @@ func (rm *RelationshipManager) RegisterExisting(id, relType, target, targetMode 
 	}
 
 	// Update ID generator counter so future relationships avoid collisions.
-	numeric := strings.TrimPrefix(strings.ToLower(id), strings.ToLower(constants.IDPrefixRel))
-	if n, err := strconv.Atoi(numeric); err == nil {
-		rm.idGen.EnsureRelCounterAtLeast(uint64(n))
+	if n, ok := relationshipNumber(id); ok {
+		rm.idGen.EnsureRelCounterAtLeast(n)
 	}
 
 	return nil
@@ -205,7 +229,7 @@ func (rm *RelationshipManager) ToXML() *xml.Relationships {
 		Relationships: make([]*xml.Relationship, 0, len(rm.relationships)),
 	}
 
-	for _, rel := range rm.relationships {
+	for _, rel := range rm.sorted() {
 		xmlRel := &xml.Relationship{
 			ID:         rel.ID,
 			Type:       rel.Type,
