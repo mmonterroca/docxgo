@@ -63,6 +63,11 @@ type fieldState struct {
 	active          bool
 	expectingResult bool
 	pendingField    domain.Field
+
+	// NOTEREF fields are read apart from the others: see notes.go.
+	noteReference  *noteReferenceField   // open, its result being read
+	noteReferences []*noteReferenceField // ended, not yet in the paragraph
+	markBookmarks  []core.NoteBookmark   // around the run about to be read
 }
 
 // ReconstructDocument converts a ParsedPackage into a domain.Document.
@@ -590,6 +595,8 @@ func populateParagraph(para domain.Paragraph, elem *Element, ctx *reconstructCon
 
 	pendingBookmarks := make(map[string]string)
 	bookmarkHydrated := false
+	noteBookmarks := noteMarkBookmarks(elem)
+	defer func() { state.markBookmarks = nil }()
 
 	for i, child := range elem.Children {
 		if child == nil {
@@ -598,6 +605,7 @@ func populateParagraph(para domain.Paragraph, elem *Element, ctx *reconstructCon
 
 		switch {
 		case isWordElement(child, "r"):
+			state.markBookmarks = noteBookmarks[child]
 			if err := hydrateRun(para, child, ctx, state, nil); err != nil {
 				return err
 			}
@@ -613,6 +621,9 @@ func populateParagraph(para domain.Paragraph, elem *Element, ctx *reconstructCon
 			id, ok := getWordAttr(child, "id")
 			if !ok || id == "" {
 				continue
+			}
+			if noteBookmarks.contains(id) {
+				continue // stays with its note mark
 			}
 			if firstContentIdx != -1 && i > firstContentIdx {
 				// Content already appeared before this start: partial.
@@ -950,6 +961,10 @@ func hydrateRun(para domain.Paragraph, elem *Element, ctx *reconstructContext, s
 		return nil
 	}
 
+	if parts := splitAtNoteReferences(elem); parts != nil {
+		return hydrateNoteRun(para, parts, ctx, state, extraFields)
+	}
+
 	var (
 		textBuilder strings.Builder
 		breaks      []domain.BreakType
@@ -963,6 +978,8 @@ func hydrateRun(para domain.Paragraph, elem *Element, ctx *reconstructContext, s
 		}
 
 		switch {
+		case isWordElement(child, "t") && state.inNoteReference():
+			state.addNoteReferenceResult(child.Text, findWordChild(elem, "rPr"))
 		case isWordElement(child, "t"):
 			textBuilder.WriteString(child.Text)
 		case isWordElement(child, "tab"):
@@ -984,6 +1001,10 @@ func hydrateRun(para domain.Paragraph, elem *Element, ctx *reconstructContext, s
 		case isWordElement(child, "drawing"):
 			drawings = append(drawings, child)
 		}
+	}
+
+	if err := state.flushNoteReferences(para); err != nil {
+		return err
 	}
 
 	createRun := textBuilder.Len() > 0 || len(breaks) > 0 || len(extraFields) > 0 || len(drawings) > 0
@@ -1291,6 +1312,9 @@ func hydrateSimpleField(para domain.Paragraph, elem *Element, ctx *reconstructCo
 	}
 
 	instr, _ := getWordAttr(elem, "instr")
+	if isNoteReferenceInstruction(instr) {
+		return hydrateSimpleNoteReference(para, elem, instr)
+	}
 
 	for _, child := range elem.Children {
 		if !isWordElement(child, "r") {
@@ -1827,6 +1851,7 @@ func (s *fieldState) reset() {
 	s.active = false
 	s.expectingResult = false
 	s.pendingField = nil
+	s.noteReference = nil
 	s.instruction.Reset()
 }
 
@@ -1844,6 +1869,11 @@ func (s *fieldState) handleFieldChar(elem *Element) error {
 		if !s.active {
 			return nil
 		}
+		if isNoteReferenceInstruction(s.instruction.String()) {
+			s.noteReference = &noteReferenceField{code: strings.TrimSpace(s.instruction.String())}
+			s.instruction.Reset()
+			return nil
+		}
 		field, err := buildFieldFromInstruction(s.instruction.String())
 		if err != nil {
 			return err
@@ -1852,6 +1882,9 @@ func (s *fieldState) handleFieldChar(elem *Element) error {
 		s.expectingResult = field != nil
 		s.instruction.Reset()
 	case "end":
+		if s.noteReference != nil {
+			s.noteReferences = append(s.noteReferences, s.noteReference)
+		}
 		s.reset()
 	}
 
