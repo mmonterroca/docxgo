@@ -434,7 +434,19 @@ Numbers follow the order of the marks in the document, not the order of the call
 
 Footnotes work in body paragraphs and table cells. Word does not allow them in headers, footers or other notes, and there both methods return an error with code `ErrCodeUnsupported`.
 
-To change how notes look, define the `FootnoteText` and `FootnoteReference` styles. On a document opened with `OpenDocument`, new notes use the file's own version of both and are numbered together with the notes it already had. Those are kept as they are, but the API does not read or edit them. Endnotes and other number formats are not supported.
+The first footnote creates the `FootnoteText` and `FootnoteReference` styles. To change how notes look, change those styles after adding it (`AddStyle` does not replace a built-in style):
+
+```go
+style, err := doc.StyleManager().GetStyle(domain.StyleIDFootnoteText)
+if err != nil {
+    return err
+}
+if text, ok := style.(domain.ParagraphStyle); ok {
+    text.SetSpacingAfter(60) // 3 pt between notes
+}
+```
+
+On a document opened with `OpenDocument`, new notes use the file's own version of both and are numbered together with the notes it already had. Those are kept as they are, but the API does not read or edit them. Endnotes and other number formats are not supported.
 
 ---
 
