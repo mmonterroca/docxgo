@@ -424,9 +424,15 @@ All development phases have been completed. The library has gone through multipl
 
 ### 5. Footnotes and Endnotes
 
-**Limitation**: Word footnotes and endnotes are not supported yet: they cannot be created, and the ones in an opened document cannot be read or edited. They are kept on save as long as their paragraph is not edited; editing it drops the reference mark.
+**Available Now**: `Paragraph.AddFootnote()` and `Paragraph.AddFootnoteReference()` - See `examples/17_footnotes/`
 
-**Workaround**: Write the mark as superscript text and add the notes as regular paragraphs at the end of the document. Both can be read back and edited like any other text, but Word does not number them or place them at the bottom of the page.
+Footnotes can be added to new documents and to opened ones, in body paragraphs and table cells. Known gaps:
+
+- Endnotes cannot be created
+- The notes of an opened document are kept on save, and so are their marks when the paragraph is edited, but their text cannot be read or edited through the API, and a second mark cannot be added to them
+- The number format, the start value and restarting on each page or section cannot be set; an opened document that sets them keeps them, and the numbers of repeated marks added to it are worked out when Word updates its fields
+- The template package does not replace placeholders inside notes
+- There is no builder, CLI or Node.js entry point
 
 ---
 

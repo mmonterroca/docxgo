@@ -275,6 +275,23 @@ cd 15_external_template && go run main.go
 cd 16_lists && go run main.go
 ```
 
+### [17_footnotes/](./17_footnotes/) - Footnotes (NEW!)
+
+**Status**: ✅ Fully functional
+**Demonstrates**: Footnotes with `Paragraph.AddFootnote` and `Paragraph.AddFootnoteReference`
+
+- Notes with formatting, a link and more than one paragraph
+- A note in a table cell
+- A second mark for the same note
+- Numbers that follow the document, whatever the order of the calls
+- Adding a note to a document that already has some
+
+**Run:**
+
+```bash
+cd 17_footnotes && go run main.go
+```
+
 ## Testing All Examples
 
 ### Quick Test - Verify Compilation

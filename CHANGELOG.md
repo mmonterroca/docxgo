@@ -1,8 +1,19 @@
 ## Unreleased
 
+### Added
+
+- **Footnotes.** `Paragraph.AddFootnote` adds a mark at the end of the paragraph and returns the note, empty; `Footnote.AddParagraph` adds regular paragraphs to it, so formatting, hyperlinks and images work inside a note. `Paragraph.AddFootnoteReference` adds another mark with the number of an existing note, as a `NOTEREF` field that is saved with the right number. Numbers follow the order of the marks in the document, not the order of the calls. Notes work in body paragraphs and in table cells; in headers, footers and other notes, which Word does not allow, the call returns an error. The first footnote adds the `FootnoteText` and `FootnoteReference` styles, and a document without footnotes is written without any of this. Footnotes can also be added to a document opened from a file that already has some: the existing notes keep their content, and when a new one goes before them their IDs and the numbers of their `NOTEREF` fields are updated. Endnotes, number formats and restarting the count are not supported, and there is no builder, CLI or Node.js entry point yet. See `examples/17_footnotes`.
+
 ### Fixed
 
+- **Editing a paragraph with a footnote or endnote mark no longer drops the mark.** In an opened document, the mark was lost when its paragraph was edited and saved, and the note disappeared with it. Marks, custom marks, the bookmarks around them and `NOTEREF` fields are now read and written back.
+
 - **Saving a document twice writes the same bytes.** The order of the relationships, of the styles in `styles.xml` and of some parts of the package followed Go's randomized map order, so two saves of one document, or two runs of one program, gave different files with the same content. Relationships are now ordered by ID, styles by ID, and parts and media by name. `StyleManager.ListStyles` and `ListStylesByType` return the styles in that order too.
+
+### Compatibility
+
+- **`domain.Paragraph` has two new methods, `AddFootnote` and `AddFootnoteReference`.** Code that only calls the interface compiles unchanged; a type of your own that implements `domain.Paragraph` must add both. Embedding `domain.Paragraph` in your type is unaffected.
+- **Note marks are runs.** In an opened document, `Paragraph.Runs` now includes a run with empty text for each footnote or endnote mark, so run indexes in those paragraphs can shift. Setting text, a break or a field on such a run returns an error. The number shown by a `NOTEREF` field is no longer part of `Paragraph.Text`.
 
 ---
 

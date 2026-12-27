@@ -39,6 +39,7 @@ EXAMPLES=(
     "11_multi_section"
     "12_read_and_modify"
     "16_lists"
+    "17_footnotes"
 )
 
 FAILED=()
