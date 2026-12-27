@@ -430,7 +430,7 @@ Footnotes can be added to new documents and to opened ones, in body paragraphs a
 
 - Endnotes cannot be created
 - The notes of an opened document are kept on save, and so are their marks when the paragraph is edited, but their text cannot be read or edited through the API, and a second mark cannot be added to them
-- Marks inside tracked insertions and deletions, text boxes and nested tables are lost when their paragraph or table row is edited
+- Marks inside tracked insertions, deletions and moves, inline content controls (`w:sdt`), `w:smartTag`, `w:customXml`, text boxes and nested tables are lost when their paragraph or table row is edited
 - The number format, the start value and restarting on each page or section cannot be set; an opened document that sets them keeps them, and the numbers of repeated marks added to it are worked out when Word updates its fields
 - The template package does not replace placeholders inside notes
 - There is no builder, CLI or Node.js entry point
