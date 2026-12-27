@@ -19,6 +19,7 @@ import (
 	"github.com/mmonterroca/docxgo/v2/domain"
 	docxerrors "github.com/mmonterroca/docxgo/v2/pkg/errors"
 	"github.com/mmonterroca/docxgo/v2/pkg/template"
+	"github.com/mmonterroca/docxgo/v2/themes"
 )
 
 const (
@@ -236,7 +237,7 @@ func TestFootnote_XML(t *testing.T) {
 		{"[Content_Types].xml", `PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"`},
 		{"word/settings.xml", `<w:characterSpacingControl w:val="doNotCompress"/><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr><w:compat>`},
 		{"word/styles.xml", `<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"></w:name><w:basedOn w:val="DefaultParagraphFont"></w:basedOn><w:rPr><w:vertAlign w:val="superscript"></w:vertAlign></w:rPr></w:style>`},
-		{"word/styles.xml", `<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"></w:name><w:basedOn w:val="Normal"></w:basedOn><w:rPr><w:sz w:val="20"></w:sz><w:szCs w:val="20"></w:szCs></w:rPr></w:style>`},
+		{"word/styles.xml", `<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"></w:name><w:basedOn w:val="Normal"></w:basedOn><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"></w:spacing></w:pPr><w:rPr><w:sz w:val="20"></w:sz><w:szCs w:val="20"></w:szCs></w:rPr></w:style>`},
 	} {
 		if !strings.Contains(compact(parts[tt.part]), tt.want) {
 			t.Errorf("%s does not contain\n%s\ngot\n%s", tt.part, tt.want, compact(parts[tt.part]))
@@ -509,6 +510,44 @@ func TestFootnote_Empty(t *testing.T) {
 	}
 }
 
+// The styles are created with the first footnote, and changed through
+// GetStyle: AddStyle does not take a built-in ID.
+func TestFootnote_ChangeStyles(t *testing.T) {
+	doc := NewDocument()
+	if err := themes.Corporate.ApplyTo(doc); err != nil {
+		t.Fatal(err)
+	}
+	addNote(t, addStyled(t, doc, "", "text"), "note")
+	const text = `w:styleId="FootnoteText"><w:name w:val="footnote text"></w:name><w:basedOn w:val="Normal"></w:basedOn><w:pPr><w:spacing w:after="%s" w:line="240" w:lineRule="auto">`
+	styles := compact(packageParts(t, saveBytes(t, doc))["word/styles.xml"])
+	if want := fmt.Sprintf(text, "0"); !strings.Contains(styles, want) {
+		t.Errorf("the notes take the spacing of Normal; styles.xml does not contain %s", want)
+	}
+
+	style, err := doc.StyleManager().GetStyle(domain.StyleIDFootnoteText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := style.(domain.ParagraphStyle).SetSpacingAfter(60); err != nil {
+		t.Fatal(err)
+	}
+	if style, err = doc.StyleManager().GetStyle(domain.StyleIDFootnoteReference); err != nil {
+		t.Fatal(err)
+	}
+	if err := style.(domain.CharacterStyle).SetColor(domain.ColorRed); err != nil {
+		t.Fatal(err)
+	}
+	styles = compact(packageParts(t, saveBytes(t, doc))["word/styles.xml"])
+	for _, want := range []string{
+		fmt.Sprintf(text, "60"),
+		`<w:color w:val="FF0000"></w:color><w:vertAlign w:val="superscript">`,
+	} {
+		if !strings.Contains(styles, want) {
+			t.Errorf("styles.xml does not contain %s", want)
+		}
+	}
+}
+
 type callerMarkStyle struct{ domain.Style }
 
 func (callerMarkStyle) ID() string   { return domain.StyleIDFootnoteReference }
@@ -702,29 +741,257 @@ func TestOpenedFootnotes_UnmarkedAndCustomMarks(t *testing.T) {
 		`<w:footnoteReference w:id="1"/>`, `<w:footnoteReference w:customMarkFollows="1" w:id="5"/><w:t>*</w:t>`, 1)
 	parts[footnotesPart] = strings.Replace(parts[footnotesPart], `<w:footnote w:id="1">`,
 		`<w:footnote w:id="1"><w:p/></w:footnote><w:footnote w:id="5">`, 1)
+	parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `</w:body>`,
+		`<w:p><w:r><w:t>symbol</w:t></w:r><w:r><w:footnoteReference w:customMarkFollows="1" w:id="6"/><w:sym w:font="Symbol" w:char="F02A"/></w:r></w:p></w:body>`, 1)
+	parts[footnotesPart] = strings.Replace(parts[footnotesPart], `</w:footnotes>`, `<w:footnote w:id="6"><w:p/></w:footnote></w:footnotes>`, 1)
 	doc := openParts(t, parts)
 	addNote(t, doc.Paragraphs()[0], "new")
+	addText(t, doc.Paragraphs()[3], "!")
 
 	saved := packageParts(t, saveBytes(t, doc))
+	if want := `<w:footnoteReference w:customMarkFollows="1" w:id="4"></w:footnoteReference><w:sym w:font="Symbol" w:char="F02A"></w:sym></w:r>`; !strings.Contains(compact(saved["word/document.xml"]), want) {
+		t.Errorf("document.xml does not contain %s\ngot %s", want, compact(saved["word/document.xml"]))
+	}
 	wantRepeats(t, saved, "2")
 	if want := `<w:footnoteReference w:customMarkFollows="1" w:id="1"></w:footnoteReference><w:t>*</w:t>`; !strings.Contains(compact(saved["word/document.xml"]), want) {
 		t.Errorf("document.xml does not contain %s\ngot %s", want, compact(saved["word/document.xml"]))
 	}
-	if !strings.Contains(saved[footnotesPart], `<w:footnote w:id="4"><w:p/></w:footnote>`) {
+	if !strings.Contains(saved[footnotesPart], `<w:footnote w:id="5"><w:p/></w:footnote>`) {
 		t.Errorf("the note without a mark is not after the others:\n%s", saved[footnotesPart])
 	}
 }
 
 func TestOpenedFootnotes_CustomNumbering(t *testing.T) {
+	for name, change := range map[string]struct{ part, old, new string }{
+		"section":  {"word/document.xml", `<w:sectPr>`, `<w:sectPr><w:footnotePr><w:numFmt w:val="lowerRoman"/></w:footnotePr>`},
+		"settings": {"word/settings.xml", `<w:footnotePr>`, `<w:footnotePr><w:numStart w:val="5"/>`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parts := wordParts(t)
+			parts[change.part] = strings.Replace(parts[change.part], change.old, change.new, 1)
+			doc := openParts(t, parts)
+			para := addStyled(t, doc, "", "three")
+			repeatNote(t, para, addNote(t, para, "N3"))
+			saved := packageParts(t, saveBytes(t, doc))
+			if n := strings.Count(saved["word/document.xml"], `w:dirty="true"`); n != 1 {
+				t.Errorf("%d fields are marked to be updated, want the new one", n)
+			}
+			wantRepeats(t, saved, "2", "3")
+
+			// A note before N2 changes the number of the field of the file,
+			// and only the application knows how to write it.
+			addNote(t, doc.Paragraphs()[0], "new")
+			saved = packageParts(t, saveBytes(t, doc))
+			if n := strings.Count(saved["word/document.xml"], `w:dirty="true"`); n != 2 {
+				t.Errorf("%d fields are marked to be updated, want both", n)
+			}
+			wantRepeats(t, saved, "2", "4")
+		})
+	}
+}
+
+// wordField returns a paragraph with a complex field.
+func wordField(instruction, result string) string {
+	return `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">` + instruction +
+		`</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>` + result +
+		`</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+}
+
+func TestOpenedFootnotes_FieldsOfTheFile(t *testing.T) {
+	const dirty = `<w:fldChar w:fldCharType="begin" w:dirty="true"/>`
+	for _, tt := range []struct {
+		name, instruction, result string
+		moved                     string // result once the note goes from 2 to 3
+		dirty                     bool
+	}{
+		{"plain", ` NOTEREF _Ref100 \h `, "2", "3", false},
+		{"merge format", ` NOTEREF _Ref100 \h  \* MERGEFORMAT `, "2", "3", false},
+		{"quoted", ` NOTEREF "_Ref100" \h `, "2", "3", false},
+		{"position", ` NOTEREF _Ref100 \p \h `, "2 above", "2 above", true},
+		{"roman", ` NOTEREF _Ref100 \* ROMAN `, "II", "II", true},
+		{"stale", ` NOTEREF _Ref100 `, "Error", "Error", true},
+		{"unknown bookmark", ` NOTEREF _Gone `, "2", "2", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parts := wordParts(t)
+			field := wordField(tt.instruction, tt.result)
+			parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `<w:sectPr>`, field+`<w:sectPr>`, 1)
+
+			// A note after every other changes no number.
+			doc := openParts(t, parts)
+			addNote(t, addStyled(t, doc, "", "last"), "last")
+			if got := documentXML(t, doc); !strings.Contains(got, field) {
+				t.Errorf("a field whose number is the same changed:\n%s", got)
+			}
+
+			want := strings.Replace(field, `<w:t>`+tt.result+`<`, `<w:t>`+tt.moved+`<`, 1)
+			if tt.dirty {
+				want = strings.Replace(want, `<w:fldChar w:fldCharType="begin"/>`, dirty, 1)
+			}
+			addNote(t, doc.Paragraphs()[0], "new")
+			if got := documentXML(t, doc); !strings.Contains(got, want) {
+				t.Errorf("document.xml does not contain\n%s\ngot\n%s", want, got)
+			}
+
+			// Editing the paragraph of the field does not lose any of it.
+			addText(t, doc.Paragraphs()[3], "!")
+			got := documentXML(t, doc)
+			shown := 1
+			if tt.moved == "3" {
+				shown = 2 // the field in the document of wordParts too
+			}
+			if strings.Count(got, `<w:t>`+tt.moved+`</w:t>`) != shown {
+				t.Errorf("after editing its paragraph the field does not show %q:\n%s", tt.moved, got)
+			}
+			if strings.Contains(got, `w:dirty="true"`) != tt.dirty {
+				t.Errorf("after editing its paragraph, marked to be updated = %v, want %v", !tt.dirty, tt.dirty)
+			}
+
+			// The mark stays when the result is opened and edited.
+			again := reopen(t, doc)
+			addText(t, again.Paragraphs()[3], "!")
+			if strings.Contains(documentXML(t, again), `w:dirty="true"`) != tt.dirty {
+				t.Errorf("after opening the result again, marked to be updated = %v, want %v", !tt.dirty, tt.dirty)
+			}
+		})
+	}
+}
+
+func TestOpenedFootnotes_SimpleFieldMarkedForUpdate(t *testing.T) {
+	const field = `<w:p><w:fldSimple w:instr=" NOTEREF _Ref100 \p "%s><w:r><w:t>2 above</w:t></w:r></w:fldSimple></w:p>`
+	for before, after := range map[string]string{"": ` w:dirty="true"`, ` w:dirty="0"`: ` w:dirty="true"`} {
+		parts := wordParts(t)
+		parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `<w:sectPr>`, fmt.Sprintf(field, before)+`<w:sectPr>`, 1)
+		doc := openParts(t, parts)
+		addNote(t, doc.Paragraphs()[0], "new")
+		if got, want := documentXML(t, doc), fmt.Sprintf(field, after); !strings.Contains(got, want) {
+			t.Errorf("document.xml does not contain\n%s\ngot\n%s", want, got)
+		}
+	}
+}
+
+func TestOpenedFootnotes_IDLimit(t *testing.T) {
+	for _, id := range []string{"32767", "2147483647"} {
+		parts := wordParts(t)
+		for _, name := range []string{"word/document.xml", footnotesPart} {
+			parts[name] = strings.Replace(parts[name], `w:id="2"/>`, `w:id="`+id+`"/>`, 1)
+			parts[name] = strings.Replace(parts[name], `<w:footnote w:id="2">`, `<w:footnote w:id="`+id+`">`, 1)
+		}
+		doc := openParts(t, parts)
+		addNote(t, addStyled(t, doc, "", "three"), "N3")
+		saved := packageParts(t, saveBytes(t, doc))
+		wantNotes(t, saved, "N1", "N2", "N3")
+		if !strings.Contains(saved[footnotesPart], `<w:footnote w:id="3">`) || strings.Contains(saved[footnotesPart], id) {
+			t.Errorf("a note after the ID %s left IDs over the limit", id)
+		}
+	}
+}
+
+// A mark can point to a note that the part does not have. A new note must not
+// take its ID.
+func TestOpenedFootnotes_IDOnlyInBody(t *testing.T) {
 	parts := wordParts(t)
 	parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `<w:sectPr>`,
-		`<w:sectPr><w:footnotePr><w:numFmt w:val="lowerRoman"/></w:footnotePr>`, 1)
+		`<w:p><w:r><w:footnoteReference w:id="3"/></w:r></w:p><w:sectPr>`, 1)
 	doc := openParts(t, parts)
-	para := addStyled(t, doc, "", "three")
-	repeatNote(t, para, addNote(t, para, "N3"))
-	document := packageParts(t, saveBytes(t, doc))["word/document.xml"]
-	if n := strings.Count(document, `w:dirty="true"`); n != 1 {
-		t.Errorf("%d fields are marked to be updated, want the new one", n)
+	addNote(t, addStyled(t, doc, "", "text"), "new")
+	saved := packageParts(t, saveBytes(t, doc))
+	if !strings.Contains(saved[footnotesPart], `<w:footnote w:id="4">`) || !strings.Contains(saved["word/document.xml"], `<w:footnoteReference w:id="4">`) {
+		t.Errorf("the new note does not have the ID 4:\n%s", saved[footnotesPart])
+	}
+}
+
+func imageTarget(t *testing.T, parts map[string]string, part, rels string) string {
+	t.Helper()
+	embeds := regexp.MustCompile(`r:embed="([^"]*)"`).FindAllStringSubmatch(parts[part], -1)
+	if len(embeds) == 0 {
+		t.Fatalf("%s has no image:\n%s", part, parts[part])
+	}
+	id := embeds[len(embeds)-1][1]
+	for _, rel := range regexp.MustCompile(`<Relationship [^>]*>`).FindAllString(parts[rels], -1) {
+		if strings.Contains(rel, `Id="`+id+`"`) {
+			return "word/" + regexp.MustCompile(`Target="([^"]*)"`).FindStringSubmatch(rel)[1]
+		}
+	}
+	t.Fatalf("%s does not define %s", rels, id)
+	return ""
+}
+
+func TestOpenedFootnotes_ImageInNote(t *testing.T) {
+	doc := NewDocument()
+	logo, photo := encodeTestPNG(t), append(encodeTestPNG(t), "photo"...)
+	addImage := func(para domain.Paragraph, data []byte) {
+		t.Helper()
+		if _, err := para.AddImageFromBytes(data, domain.ImageFormatPNG); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addImage(addNote(t, addStyled(t, doc, "", "text"), "logo").Paragraphs()[0], logo)
+
+	opened := reopen(t, doc)
+	saved := packageParts(t, saveBytes(t, opened))
+	note := imageTarget(t, saved, footnotesPart, footnotesPartRels)
+	if saved[note] != string(logo) {
+		t.Fatalf("the image of the note, %s, is gone after opening and saving", note)
+	}
+
+	// One more in the body and one more in a new note.
+	addImage(addStyled(t, opened, "", "photo"), photo)
+	addImage(addNote(t, opened.Paragraphs()[0], "photo").Paragraphs()[0], photo)
+	saved = packageParts(t, saveBytes(t, opened))
+	if saved[note] != string(logo) {
+		t.Error("the image of the note is another one")
+	}
+	for part, rels := range map[string]string{
+		"word/document.xml": "word/_rels/document.xml.rels",
+		footnotesPart:       footnotesPartRels,
+	} {
+		if target := imageTarget(t, saved, part, rels); target == note || saved[target] != string(photo) {
+			t.Errorf("the new image of %s is in %s", part, target)
+		}
+	}
+	ids := make(map[string]bool)
+	for _, part := range []string{"word/document.xml", footnotesPart} {
+		for _, m := range regexp.MustCompile(`<wp:docPr id="([^"]*)"`).FindAllStringSubmatch(saved[part], -1) {
+			if ids[m[1]] {
+				t.Errorf("two images have the ID %s", m[1])
+			}
+			ids[m[1]] = true
+		}
+	}
+	if len(ids) != 3 {
+		t.Errorf("got %d images, want 3", len(ids))
+	}
+}
+
+// Images of parts and body content that are kept without being read.
+func TestOpenedDocument_KeepsUnreadMedia(t *testing.T) {
+	const rels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="%s"/></Relationships>`
+	parts := wordParts(t)
+	for owner, media := range map[string]string{
+		"word/_rels/footnotes.xml.rels":         "media/image1.png",
+		"word/_rels/endnotes.xml.rels":          "media/image2.png",
+		"word/_rels/comments.xml.rels":          "media/Image7.PNG",
+		"word/_rels/numbering.xml.rels":         "media/bullet.gif",
+		"word/theme/_rels/theme1.xml.rels":      "../media/image4.jpeg",
+		"word/charts/_rels/chart1.xml.rels":     "../media/image5.emf",
+		"word/glossary/_rels/document.xml.rels": "../media/image6.png",
+	} {
+		parts[owner] = fmt.Sprintf(rels, media)
+		parts["word/"+strings.TrimPrefix(media, "../")] = owner
+	}
+	doc := openParts(t, parts)
+	if _, err := addStyled(t, doc, "", "text").AddImageFromBytes(encodeTestPNG(t), domain.ImageFormatPNG); err != nil {
+		t.Fatal(err)
+	}
+	saved := packageParts(t, saveBytes(t, doc))
+	for name, data := range parts {
+		if strings.Contains(name, "/media/") && saved[name] != data {
+			t.Errorf("%s was lost or replaced", name)
+		}
+	}
+	if target := imageTarget(t, saved, "word/document.xml", "word/_rels/document.xml.rels"); target != "word/media/image8.png" {
+		t.Errorf("the new image is in %s", target)
 	}
 }
 
