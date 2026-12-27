@@ -15,8 +15,8 @@ import (
 	xmlstructs "github.com/mmonterroca/docxgo/v2/internal/xml"
 )
 
-// eachStyledElement visits every paragraph and table of the body, headers and
-// footers, including the ones inside table cells. The order is stable, since
+// eachStyledElement visits every paragraph and table of the body, headers,
+// footers and footnotes, including the ones inside table cells. The order is stable, since
 // it decides the order in which missing definitions are written.
 func (d *document) eachStyledElement(onParagraph func(*paragraph), onTable func(*table)) {
 	var visit func([]domain.Paragraph, []domain.Table)
@@ -59,6 +59,9 @@ func (d *document) eachStyledElement(onParagraph func(*paragraph), onTable func(
 		}
 		s.mu.RUnlock()
 	}
+	for _, note := range d.footnotes.used() {
+		visit(note.paragraphs, nil)
+	}
 }
 
 // assignedStyles returns the style references that differ from the ones read
@@ -77,6 +80,9 @@ func (d *document) assignedStyles() []*string {
 			}
 		},
 	)
+	if len(d.footnotes.used()) > 0 {
+		refs = append(refs, &d.footnotes.markStyle, &d.footnotes.textStyle)
+	}
 	return refs
 }
 
@@ -219,15 +225,7 @@ func (p *stylesPart) append(styles []*xmlstructs.Style) ([]byte, error) {
 	if len(styles) == 0 {
 		return p.data, nil
 	}
-	namespaces := make(map[string]string)
-	for _, attr := range p.root.Attributes {
-		switch {
-		case attr.Name.Prefix == "xmlns":
-			namespaces[attr.Name.Local] = attr.Value
-		case attr.Name.Prefix == "" && attr.Name.Local == "xmlns":
-			namespaces[""] = attr.Value
-		}
-	}
+	namespaces := rootNamespaces(p.root)
 	var definitions []byte
 	for _, style := range styles {
 		data, err := marshalXML(style)

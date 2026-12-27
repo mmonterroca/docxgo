@@ -314,6 +314,11 @@ func (s *ParagraphSerializer) Serialize(para domain.Paragraph) *xml.Paragraph {
 
 	// Serialize runs - expand runs with fields into multiple XML runs
 	for _, run := range para.Runs() {
+		if ref := noteReferenceOf(run); ref != nil {
+			xmlPara.Elements = append(xmlPara.Elements, s.serializeNoteReference(run, ref)...)
+			continue
+		}
+
 		// Check if run has fields
 		if runWithFields, ok := run.(interface{ Fields() []domain.Field }); ok {
 			fields := runWithFields.Fields()
@@ -1777,7 +1782,14 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 
 	// Serialize all styles from the style manager
 	for _, style := range styleManager.ListStyles() {
-		xmlStyle := s.serializeStyle(style, 0)
+		var xmlStyle *xml.Style
+		if style.ID() == domain.StyleIDFootnoteText {
+			// Its spacing is the default, and has to be written so that the
+			// spacing a theme gives Normal does not apply to the notes.
+			xmlStyle = s.SerializeStyle(style)
+		} else {
+			xmlStyle = s.serializeStyle(style, 0)
+		}
 		if xmlStyle != nil {
 			xmlStyles.AddStyle(xmlStyle)
 		}
@@ -2006,6 +2018,14 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style, exp
 			props.Underline = &xml.Underline{
 				Val: s.underlineStyleToString(underline),
 			}
+			hasProps = true
+		}
+	}
+
+	// Superscript/subscript
+	if rs, ok := style.(interface{ VertAlign() domain.VertAlign }); ok {
+		if val := vertAlignToString(rs.VertAlign()); val != "" {
+			props.VertAlign = &xml.VertAlign{Val: val}
 			hasProps = true
 		}
 	}

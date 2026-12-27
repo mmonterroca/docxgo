@@ -33,6 +33,7 @@ type ZipWriter struct {
 	zipWriter  *zip.Writer
 	serializer *serializer.DocumentSerializer
 	language   *domain.Language
+	footnotes  *FootnotesPart
 	// written records every entry name already created, so a later write
 	// path can tell that an earlier one already claimed the name.
 	written map[string]bool
@@ -77,6 +78,21 @@ func (zw *ZipWriter) SetLanguage(lang *domain.Language) {
 	zw.language = lang
 }
 
+// FootnotesPart is the word/footnotes.xml to write.
+type FootnotesPart struct {
+	Data   []byte
+	Target string
+	// New is set when the document had no footnotes part before: settings.xml
+	// then has to name the separator notes.
+	New bool
+}
+
+// SetFootnotes sets the footnotes part to write. Nil, the default, leaves the
+// package as it was: no part, or the preserved one.
+func (zw *ZipWriter) SetFootnotes(part *FootnotesPart) {
+	zw.footnotes = part
+}
+
 // WriteDocument writes a complete .docx document structure.
 // If preservedStyles is provided (non-nil), it will be written verbatim instead of serializing styles.
 // If preserved is provided, those parts will be written verbatim for complete round-trip fidelity.
@@ -101,7 +117,7 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 
 	// Write [Content_Types].xml
 	if roundTrip && len(preserved.ContentTypes) > 0 {
-		if err := zw.writeRaw("[Content_Types].xml", amendContentTypes(preserved.ContentTypes, headers, footers, media, numberingPart)); err != nil {
+		if err := zw.writeRaw("[Content_Types].xml", amendContentTypes(preserved.ContentTypes, headers, footers, media, numberingPart, zw.footnotes)); err != nil {
 			return fmt.Errorf("write preserved content types: %w", err)
 		}
 	} else {
@@ -169,7 +185,8 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 
 	// Write word/theme/theme1.xml
 	if roundTrip && len(preserved.Themes) > 0 {
-		for name, data := range preserved.Themes {
+		for _, name := range sortedKeys(preserved.Themes) {
+			data := preserved.Themes[name]
 			if err := zw.writeRaw(name, data); err != nil {
 				return fmt.Errorf("write preserved theme %s: %w", name, err)
 			}
@@ -228,7 +245,8 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 	// zip.Create and archive/zip accepts duplicate entry names silently,
 	// leaving Word to pick one unpredictably.
 	writtenRels := make(map[string]bool, len(partRels))
-	for name, partRel := range partRels {
+	for _, name := range sortedKeys(partRels) {
+		partRel := partRels[name]
 		if partRel == nil {
 			continue
 		}
@@ -244,7 +262,8 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 
 	if roundTrip {
 		for _, preservedRels := range []map[string][]byte{preserved.HeaderRels, preserved.FooterRels} {
-			for name, data := range preservedRels {
+			for _, name := range sortedKeys(preservedRels) {
+				data := preservedRels[name]
 				// Skip a rels part already written from the model, and one
 				// whose part was regenerated but owns no relationships at all
 				// -- keeping the old rels there would leave r:ids the new
@@ -267,6 +286,12 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 		}
 	}
 
+	if zw.footnotes != nil {
+		if err := zw.writeRaw(PartArchivePath(zw.footnotes.Target), zw.footnotes.Data); err != nil {
+			return fmt.Errorf("write footnotes part: %w", err)
+		}
+	}
+
 	// Write additional preserved parts (comments, footnotes, customXml, etc.)
 	//
 	// This is the bucket for parts docxgo does not recognize, so anything
@@ -278,7 +303,8 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 	// entries under one name, with the stale copy's r:ids among them.
 	// archive/zip accepts the duplicate silently and lets Word pick.
 	if roundTrip && len(preserved.Additional) > 0 {
-		for name, data := range preserved.Additional {
+		for _, name := range sortedKeys(preserved.Additional) {
+			data := preserved.Additional[name]
 			if zw.written[name] {
 				continue
 			}
@@ -335,7 +361,7 @@ func (zw *ZipWriter) writeContentTypes(headers map[string]*xmlstructs.Header, fo
 		ct.Overrides = append(ct.Overrides, &xmlstructs.Override{PartName: name, ContentType: contentType})
 	}
 
-	for name := range headers {
+	for _, name := range sortedKeys(headers) {
 		addOverride(fmt.Sprintf("/word/%s", name), constants.ContentTypeHeader)
 	}
 
@@ -363,12 +389,15 @@ func (zw *ZipWriter) writeContentTypes(headers map[string]*xmlstructs.Header, fo
 		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(file.Name)), ".")
 		addDefault(ext, file.ContentType)
 	}
-	for name := range footers {
+	for _, name := range sortedKeys(footers) {
 		addOverride(fmt.Sprintf("/word/%s", name), constants.ContentTypeFooter)
 	}
 
 	if numbering != nil {
 		addOverride(fmt.Sprintf("/word/%s", numbering.Target), constants.ContentTypeNumbering)
+	}
+	if zw.footnotes != nil {
+		addOverride("/"+PartArchivePath(zw.footnotes.Target), constants.ContentTypeFootnotes)
 	}
 
 	return zw.writeXML("[Content_Types].xml", ct)
@@ -632,12 +661,21 @@ func (zw *ZipWriter) writeDefaultSettings() error {
 <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 	<w:zoom w:percent="100"/>
 	<w:defaultTabStop w:val="720"/>
-	<w:characterSpacingControl w:val="doNotCompress"/>
+	<w:characterSpacingControl w:val="doNotCompress"/>` + zw.footnotePropertiesXML() + `
 	<w:compat>
 		<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>
 	</w:compat>` + zw.themeFontLangXML() + `
 </w:settings>`
 	return zw.writeRaw("word/settings.xml", []byte(settings))
+}
+
+// footnotePropertiesXML returns the w:footnotePr that names the separator
+// notes of a generated footnotes part, or an empty string without one.
+func (zw *ZipWriter) footnotePropertiesXML() string {
+	if zw.footnotes == nil || !zw.footnotes.New {
+		return ""
+	}
+	return "\n\t" + xmlstructs.FootnoteProperties
 }
 
 // themeFontLangXML returns the w:themeFontLang element reflecting the
@@ -731,8 +769,8 @@ func hasPart(parts map[string][]byte, name string) bool {
 // Malformed preserved bytes are returned unchanged rather than replaced: the
 // same call the document-rels path makes, for the same reason -- better to
 // keep a part that could not be parsed than to risk mangling it.
-func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, media []*manager.MediaFile, numbering *NumberingPart) []byte {
-	if len(headers) == 0 && len(footers) == 0 && len(media) == 0 && numbering == nil {
+func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, media []*manager.MediaFile, numbering *NumberingPart, footnotes *FootnotesPart) []byte {
+	if len(headers) == 0 && len(footers) == 0 && len(media) == 0 && numbering == nil && footnotes == nil {
 		return preservedBytes
 	}
 
@@ -748,11 +786,8 @@ func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Hea
 		}
 	}
 
-	// Sorted so the appended entries land in a stable order regardless of
-	// map iteration.
 	missing := make([]*xmlstructs.Override, 0, len(headers)+len(footers))
 	collect := func(targets []string, contentType string) {
-		sort.Strings(targets)
 		for _, target := range targets {
 			partName := "/" + PartArchivePath(target)
 			if declared[strings.ToLower(partName)] {
@@ -762,12 +797,15 @@ func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Hea
 			missing = append(missing, &xmlstructs.Override{PartName: partName, ContentType: contentType})
 		}
 	}
-	collect(mapKeys(headers), constants.ContentTypeHeader)
-	collect(mapKeys(footers), constants.ContentTypeFooter)
+	collect(sortedKeys(headers), constants.ContentTypeHeader)
+	collect(sortedKeys(footers), constants.ContentTypeFooter)
 	if numbering != nil {
 		// A numbering part created after the document was opened (lists
 		// added to a file that had none) is not declared yet.
 		collect([]string{numbering.Target}, constants.ContentTypeNumbering)
+	}
+	if footnotes != nil {
+		collect([]string{footnotes.Target}, constants.ContentTypeFootnotes)
 	}
 
 	declaredExt := make(map[string]bool, len(types.Defaults))
@@ -811,13 +849,15 @@ func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Hea
 	return append([]byte(xml.Header), out...)
 }
 
-// mapKeys returns m's keys, for the callers that need to iterate in a stable
-// order rather than Go's randomized map order.
-func mapKeys[V any](m map[string]V) []string {
+// sortedKeys returns m's keys in ascending order. Everything written to the
+// package goes through it, so two saves of a document give the same bytes
+// instead of following Go's randomized map order.
+func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
 	}
+	sort.Strings(keys)
 	return keys
 }
 
@@ -900,33 +940,41 @@ func relsOwnerPath(relsPath string) string {
 func (zw *ZipWriter) writeHeaderFooterParts(headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, regenerated map[string]bool, preserved *PreservedParts, roundTrip bool) (map[string]bool, error) {
 	fromModel := make(map[string]bool, len(headers)+len(footers))
 
-	writeGenerated := func(target string, part interface{}, preservedParts map[string][]byte, kind string) error {
+	writeGenerated := func(target string, part interface{}, raw []byte, preservedParts map[string][]byte, kind string) error {
 		name := PartArchivePath(target)
 		if roundTrip && hasPart(preservedParts, name) && !regenerated[name] {
 			return nil
 		}
-		if err := zw.writeXML(name, part); err != nil {
+		var err error
+		if len(raw) > 0 {
+			err = zw.writeRaw(name, raw)
+		} else {
+			err = zw.writeXML(name, part)
+		}
+		if err != nil {
 			return fmt.Errorf("write %s %s: %w", kind, name, err)
 		}
 		fromModel[name] = true
 		return nil
 	}
 
-	for target, header := range headers {
+	for _, target := range sortedKeys(headers) {
+		header := headers[target]
 		var preservedHeaders map[string][]byte
 		if roundTrip {
 			preservedHeaders = preserved.Headers
 		}
-		if err := writeGenerated(target, header, preservedHeaders, "header"); err != nil {
+		if err := writeGenerated(target, header, header.Raw, preservedHeaders, "header"); err != nil {
 			return nil, err
 		}
 	}
-	for target, footer := range footers {
+	for _, target := range sortedKeys(footers) {
+		footer := footers[target]
 		var preservedFooters map[string][]byte
 		if roundTrip {
 			preservedFooters = preserved.Footers
 		}
-		if err := writeGenerated(target, footer, preservedFooters, "footer"); err != nil {
+		if err := writeGenerated(target, footer, footer.Raw, preservedFooters, "footer"); err != nil {
 			return nil, err
 		}
 	}
@@ -936,7 +984,8 @@ func (zw *ZipWriter) writeHeaderFooterParts(headers map[string]*xmlstructs.Heade
 	}
 
 	for _, preservedParts := range []map[string][]byte{preserved.Headers, preserved.Footers} {
-		for name, data := range preservedParts {
+		for _, name := range sortedKeys(preservedParts) {
+			data := preservedParts[name]
 			if fromModel[name] {
 				continue
 			}

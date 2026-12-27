@@ -79,6 +79,9 @@ func languagesEqual(a, b *domain.Language) bool {
 // isTextOnly returns true if the run contains only text (no fields, breaks, or images).
 // Runs with non-text content must not be merged during consolidation.
 func isTextOnly(r domain.Run) bool {
+	if mark, ok := r.(interface{ HoldsNoteMark() bool }); ok && mark.HoldsNoteMark() {
+		return false
+	}
 	return len(r.Fields()) == 0 &&
 		len(r.Breaks()) == 0 &&
 		r.Image() == nil

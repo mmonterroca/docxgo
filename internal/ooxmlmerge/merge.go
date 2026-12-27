@@ -1044,52 +1044,43 @@ func containerTags(node *Node) ([]byte, []byte) {
 	return open, close
 }
 
-// ApplyEdits applies non-overlapping byte edits from the end of the source.
+// Edit replaces the bytes from Start to End, or inserts at Start when both are
+// equal.
 type Edit struct {
 	Start       int
 	End         int
 	Replacement []byte
 }
 
+// ApplyEdits returns source with non-overlapping edits applied. All offsets
+// refer to source. Insertions at the same offset keep the caller's order and
+// go before a replacement that starts there.
 func ApplyEdits(source []byte, edits []Edit) ([]byte, error) {
-	type indexedEdit struct {
-		Edit
-		index int
-	}
-	sorted := make([]indexedEdit, len(edits))
-	for index, edit := range edits {
-		sorted[index] = indexedEdit{Edit: edit, index: index}
-	}
-	sort.Slice(sorted, func(i, j int) bool {
+	sorted := append([]Edit(nil), edits...)
+	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].Start != sorted[j].Start {
-			return sorted[i].Start > sorted[j].Start
+			return sorted[i].Start < sorted[j].Start
 		}
-		iReplaces := sorted[i].End > sorted[i].Start
-		jReplaces := sorted[j].End > sorted[j].Start
-		if iReplaces != jReplaces {
-			// Replace the original range before inserting at its leading
-			// boundary, otherwise the replacement would consume the inserted
-			// bytes after offsets shift.
-			return iReplaces
-		}
-		// Applying equal-offset insertions in reverse caller order preserves
-		// their original order in the final byte stream.
-		return sorted[i].index > sorted[j].index
+		return sorted[i].End == sorted[i].Start && sorted[j].End > sorted[j].Start
 	})
-	result := append([]byte(nil), source...)
-	lastStart := len(source)
-	for _, indexed := range sorted {
-		edit := indexed.Edit
-		if edit.Start < 0 || edit.End < edit.Start || edit.End > len(source) || edit.End > lastStart {
+
+	size, position := len(source), 0
+	for _, edit := range sorted {
+		if edit.Start < position || edit.End < edit.Start || edit.End > len(source) {
 			return nil, fmt.Errorf("overlapping or invalid XML edit [%d:%d]", edit.Start, edit.End)
 		}
-		next := append([]byte(nil), result[:edit.Start]...)
-		next = append(next, edit.Replacement...)
-		next = append(next, result[edit.End:]...)
-		result = next
-		lastStart = edit.Start
+		size += len(edit.Replacement) - (edit.End - edit.Start)
+		position = edit.End
 	}
-	return result, nil
+
+	result := make([]byte, 0, size)
+	position = 0
+	for _, edit := range sorted {
+		result = append(result, source[position:edit.Start]...)
+		result = append(result, edit.Replacement...)
+		position = edit.End
+	}
+	return append(result, source[position:]...), nil
 }
 
 // AppendChild inserts raw child XML at the end of a container. A self-closing

@@ -7,6 +7,7 @@
 package manager
 
 import (
+	"sort"
 	"sync"
 
 	"github.com/mmonterroca/docxgo/v2/domain"
@@ -452,7 +453,7 @@ func (sm *styleManager) RemoveStyle(styleID string) error {
 	return nil
 }
 
-// ListStyles returns all available styles.
+// ListStyles returns all available styles, ordered by ID.
 func (sm *styleManager) ListStyles() []domain.Style {
 	sm.mu.RLock()
 	defer sm.mu.RUnlock()
@@ -462,10 +463,17 @@ func (sm *styleManager) ListStyles() []domain.Style {
 		styles = append(styles, style)
 	}
 
+	return sortStyles(styles)
+}
+
+// sortStyles orders styles by ID, so that saving a document twice writes the
+// same styles.xml.
+func sortStyles(styles []domain.Style) []domain.Style {
+	sort.Slice(styles, func(i, j int) bool { return styles[i].ID() < styles[j].ID() })
 	return styles
 }
 
-// ListStylesByType returns all styles of a specific type.
+// ListStylesByType returns all styles of a specific type, ordered by ID.
 func (sm *styleManager) ListStylesByType(styleType domain.StyleType) []domain.Style {
 	sm.mu.RLock()
 	defer sm.mu.RUnlock()
@@ -477,7 +485,7 @@ func (sm *styleManager) ListStylesByType(styleType domain.StyleType) []domain.St
 		}
 	}
 
-	return styles
+	return sortStyles(styles)
 }
 
 // DefaultStyle returns the default style for a type.
@@ -543,4 +551,32 @@ func (sm *styleManager) IsBuiltIn(styleID string) bool {
 	defer sm.mu.RUnlock()
 
 	return sm.builtInStyleIDs[styleID]
+}
+
+// EnsureFootnoteStyles adds the footnote styles sm does not have yet. They are
+// not part of the initial set so that the styles.xml of a document without
+// footnotes stays as it was. A FootnoteReference style the caller added first
+// is kept.
+func EnsureFootnoteStyles(manager domain.StyleManager) {
+	sm, ok := manager.(*styleManager)
+	if !ok {
+		return
+	}
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+
+	if _, exists := sm.styles[domain.StyleIDFootnoteText]; !exists {
+		text := newParagraphStyle(domain.StyleIDFootnoteText, "footnote text", true)
+		_ = text.SetBasedOn(domain.StyleIDNormal)
+		_ = text.SetSize(constants.DefaultFootnoteFontSize)
+		_ = text.SetSpacingAfter(0)
+		_ = text.SetLineSpacing(constants.DefaultLineSpacing)
+		sm.styles[domain.StyleIDFootnoteText] = text
+	}
+	if _, exists := sm.styles[domain.StyleIDFootnoteReference]; !exists {
+		mark := newCharacterStyle(domain.StyleIDFootnoteReference, "footnote reference", true)
+		_ = mark.SetBasedOn(domain.StyleIDDefaultParagraphFont)
+		mark.vertAlign = domain.VertAlignSuperscript
+		sm.styles[domain.StyleIDFootnoteReference] = mark
+	}
 }

@@ -56,6 +56,7 @@ const (
 	StyleIDBookTitle            = "BookTitle"            // Book title style
 	StyleIDHyperlink            = "Hyperlink"            // Hyperlink text style
 	StyleIDFollowedHyperlink    = "FollowedHyperlink"    // Visited hyperlink style
+	StyleIDFootnoteReference    = "FootnoteReference"    // Footnote mark (superscript); added with the first footnote
 )
 
 // Built-in table style IDs (OOXML standard).

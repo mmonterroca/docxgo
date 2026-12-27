@@ -17,6 +17,7 @@
   - [Document Creation](#document-creation)
   - [Paragraphs and Text](#paragraphs-and-text)
   - [Lists](#lists)
+  - [Footnotes](#footnotes)
   - [Tables](#tables)
   - [Images](#images)
   - [Fields](#fields)
@@ -399,6 +400,53 @@ for _, item := range doc.ListItems() {
 ```
 
 Each item carries the list and level (`Numbering`), whether that numbering comes from the paragraph's style (`FromStyle`) and the level's definition (`Level`, with `Format`, `Text` and `Start`; `Level.IsBullet()` tells bullets from numbers). `ListLevel(ref)` returns the definition of any level without walking the document. `ListItems` computes every label in one pass, so call it once rather than once per paragraph. Paragraphs inside tables count; headers, footers and content outside `Blocks()` do not.
+
+---
+
+### Footnotes
+
+`AddFootnote` adds a mark at the end of the paragraph and returns the note, empty. The note is made of regular paragraphs, so formatting, links and images work inside it. The library writes the number, in the text and at the start of the note.
+
+```go
+para, _ := doc.AddParagraph()
+run, _ := para.AddRun()
+run.SetText("Sales grew 12% over the year")
+
+note, err := para.AddFootnote()
+if err != nil {
+    return err
+}
+notePara, _ := note.AddParagraph()
+noteRun, _ := notePara.AddRun()
+noteRun.SetText("Unaudited figures. See the ")
+notePara.AddHyperlink("https://example.com/report", "sales report")
+
+// Text added now goes after the mark.
+rest, _ := para.AddRun()
+rest.SetText(", in two regions.")
+
+// Another mark with the same number, anywhere in the document.
+other, _ := doc.AddParagraph()
+err = other.AddFootnoteReference(note)
+```
+
+Numbers follow the order of the marks in the document, not the order of the calls. The mark is a run with empty text: `RemoveRun` and `ClearRuns` remove it, and a note without marks is not saved.
+
+Footnotes work in body paragraphs and table cells. Word does not allow them in headers, footers or other notes, and there both methods return an error with code `ErrCodeUnsupported`.
+
+The first footnote creates the `FootnoteText` and `FootnoteReference` styles. To change how notes look, change those styles after adding it (`AddStyle` does not replace a built-in style):
+
+```go
+style, err := doc.StyleManager().GetStyle(domain.StyleIDFootnoteText)
+if err != nil {
+    return err
+}
+if text, ok := style.(domain.ParagraphStyle); ok {
+    text.SetSpacingAfter(60) // 3 pt between notes
+}
+```
+
+On a document opened with `OpenDocument`, new notes use the file's own version of both and are numbered together with the notes it already had. Those are kept as they are, but the API does not read or edit them. Endnotes and other number formats are not supported.
 
 ---
 

@@ -300,6 +300,7 @@ func (h *docxHeader) AddParagraph() (domain.Paragraph, error) {
 
 	id := h.idGen.NextParagraphID()
 	para := NewParagraph(id, h.idGen, h.relationMgr, h.mediaManager)
+	setStory(para, headerStory)
 	h.paragraphs = append(h.paragraphs, para)
 	h.blocks = append(h.blocks, domain.Block{Paragraph: para})
 	return para, nil
@@ -332,6 +333,7 @@ func (h *docxHeader) AddTable(rows, cols int) (domain.Table, error) {
 
 	id := h.idGen.NextTableID()
 	tbl := NewTable(id, rows, cols, h.idGen, h.relationMgr, h.mediaManager)
+	setStory(tbl, headerStory)
 	h.tables = append(h.tables, tbl)
 	h.blocks = append(h.blocks, domain.Block{Table: tbl})
 	return tbl, nil
@@ -435,6 +437,7 @@ func (f *docxFooter) AddParagraph() (domain.Paragraph, error) {
 
 	id := f.idGen.NextParagraphID()
 	para := NewParagraph(id, f.idGen, f.relationMgr, f.mediaManager)
+	setStory(para, footerStory)
 	f.paragraphs = append(f.paragraphs, para)
 	f.blocks = append(f.blocks, domain.Block{Paragraph: para})
 	return para, nil
@@ -467,6 +470,7 @@ func (f *docxFooter) AddTable(rows, cols int) (domain.Table, error) {
 
 	id := f.idGen.NextTableID()
 	tbl := NewTable(id, rows, cols, f.idGen, f.relationMgr, f.mediaManager)
+	setStory(tbl, footerStory)
 	f.tables = append(f.tables, tbl)
 	f.blocks = append(f.blocks, domain.Block{Table: tbl})
 	return tbl, nil

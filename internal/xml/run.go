@@ -15,6 +15,13 @@ type Run struct {
 
 	// Content can be text, fields, tabs, breaks, or drawings
 	// Using interface{} with custom marshaling for flexibility
+	//
+	// A note reference goes before the symbols and the text: when the note has
+	// a custom mark, what follows is the mark.
+	FootnoteReference *NoteReference `xml:"w:footnoteReference,omitempty"`
+	EndnoteReference  *NoteReference `xml:"w:endnoteReference,omitempty"`
+	Symbols           []*Symbol      `xml:"w:sym,omitempty"`
+
 	Text    *Text     `xml:"w:t,omitempty"`
 	Tab     *struct{} `xml:"w:tab,omitempty"`
 	Break   *Break    `xml:"w:br,omitempty"`
@@ -23,6 +30,11 @@ type Run struct {
 	// Field support - complex fields use multiple runs
 	FieldChar *FieldChar `xml:"w:fldChar,omitempty"`
 	InstrText *InstrText `xml:"w:instrText,omitempty"`
+
+	// Only inside footnotes.xml
+	FootnoteRef           *struct{} `xml:"w:footnoteRef,omitempty"`
+	Separator             *struct{} `xml:"w:separator,omitempty"`
+	ContinuationSeparator *struct{} `xml:"w:continuationSeparator,omitempty"`
 }
 
 // RunProperties represents w:rPr element (run properties). CT_RPr is a
@@ -42,6 +54,12 @@ type RunProperties struct {
 	Underline *Underline `xml:"w:u,omitempty"`
 	VertAlign *VertAlign `xml:"w:vertAlign,omitempty"`
 	Lang      *Language  `xml:"w:lang,omitempty"`
+}
+
+// Symbol represents w:sym element (a character of a symbol font).
+type Symbol struct {
+	Font string `xml:"w:font,attr,omitempty"`
+	Char string `xml:"w:char,attr,omitempty"`
 }
 
 // Text represents w:t element (text content).
