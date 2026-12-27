@@ -210,7 +210,7 @@ func ascendingIDs(source *ooxmlmerge.Node, order []string) map[string]string {
 		}
 	}
 
-	newIDs := make(map[string]string, len(ids)+len(unmarked))
+	newIDs := make(map[string]string, len(ids))
 	last, sorted := first-1, true
 	for i, id := range append(ids, unmarked...) {
 		n, err := strconv.Atoi(id)
