@@ -907,11 +907,15 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 			CustomProperties: corePreserved.CustomProperties,
 			RootRels:         corePreserved.RootRels,
 		}
+		d.footnotes.updatePreserved(writerPreserved)
 	}
 
 	// Header/footer parts the caller has edited since the document was
 	// opened. Everything else keeps its preserved bytes.
 	regenerated := d.regeneratedHeaderFooterParts(headers, footers)
+	if err := d.footnotes.updateGenerated(headers, footers, regenerated); err != nil {
+		return 0, errors.Wrap(err, "Document.WriteTo")
+	}
 
 	// Use preserved styles and parts if available (from reading an existing document)
 	if err := zipWriter.WriteDocument(xmlDoc, rels, coreProps, appProps, styles, mediaFiles, headers, footers, partRels, regenerated, numberingPart, stylesXML, writerPreserved); err != nil {

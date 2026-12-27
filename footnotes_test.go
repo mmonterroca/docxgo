@@ -892,6 +892,132 @@ func TestOpenedFootnotes_SimpleFieldMarkedForUpdate(t *testing.T) {
 	}
 }
 
+// wordPartsWithFields returns the parts of a document that has NOTEREF fields
+// to its second note in every part that can hold them.
+func wordPartsWithFields(t *testing.T) (parts map[string]string, content string) {
+	t.Helper()
+	const (
+		relType     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+		contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml."
+	)
+	parts = wordParts(t)
+	content = wordField(` NOTEREF _Ref100 \h `, "2") + wordField(` NOTEREF _Ref100 \* ROMAN `, "II")
+	var rels, types string
+	for name, part := range map[string]struct{ kind, root, open, close string }{
+		"header1":  {"header", "hdr", "", ""},
+		"footer1":  {"footer", "ftr", "", ""},
+		"endnotes": {"endnotes", "endnotes", `<w:endnote w:id="1">`, `</w:endnote>`},
+		"comments": {"comments", "comments", `<w:comment w:id="0" w:author="A">`, `</w:comment>`},
+	} {
+		parts["word/"+name+".xml"] = `<w:` + part.root + ` xmlns:w="` + wordNS + `">` + part.open + content + part.close + `</w:` + part.root + `>`
+		rels += `<Relationship Id="x` + name + `" Type="` + relType + part.kind + `" Target="` + name + `.xml"/>`
+		types += `<Override PartName="/word/` + name + `.xml" ContentType="` + contentType + part.kind + `+xml"/>`
+	}
+	for name, edit := range map[string][2]string{
+		"word/_rels/document.xml.rels": {`</Relationships>`, rels + `</Relationships>`},
+		"[Content_Types].xml":          {`</Types>`, types + `</Types>`},
+		footnotesPart:                  {`</w:p></w:footnote></w:footnotes>`, `</w:p>` + content + `</w:footnote></w:footnotes>`},
+		"word/document.xml": {`<w:sectPr>`, `<w:sectPr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+			`<w:headerReference w:type="default" r:id="xheader1"/><w:footerReference w:type="default" r:id="xfooter1"/>`},
+	} {
+		if strings.Count(parts[name], edit[0]) != 1 {
+			t.Fatalf("%s does not have %s once", name, edit[0])
+		}
+		parts[name] = strings.Replace(parts[name], edit[0], edit[1], 1)
+	}
+	return parts, content
+}
+
+func TestOpenedFootnotes_FieldsInOtherParts(t *testing.T) {
+	names := []string{footnotesPart, "word/endnotes.xml", "word/comments.xml", "word/header1.xml", "word/footer1.xml"}
+	parts, content := wordPartsWithFields(t)
+	doc := openParts(t, parts)
+
+	// A note after every other changes no number.
+	addNote(t, addStyled(t, doc, "", "last"), "last")
+	saved := packageParts(t, saveBytes(t, doc))
+	for _, name := range names {
+		if name != footnotesPart && saved[name] != parts[name] {
+			t.Errorf("%s changed and its numbers did not:\n%s", name, saved[name])
+		}
+	}
+	if !strings.Contains(saved[footnotesPart], content) {
+		t.Errorf("fields whose number is the same changed:\n%s", saved[footnotesPart])
+	}
+
+	// Each save starts from the file, not from the save before it.
+	for _, number := range []string{"3", "4"} {
+		addNote(t, doc.Paragraphs()[0], "new")
+		want := wordField(` NOTEREF _Ref100 \h `, number) +
+			strings.Replace(wordField(` NOTEREF _Ref100 \* ROMAN `, "II"), `"begin"/>`, `"begin" w:dirty="true"/>`, 1)
+		saved = packageParts(t, saveBytes(t, doc))
+		for _, name := range names {
+			if strings.Count(saved[name], want) != 1 {
+				t.Errorf("%s does not contain\n%s\ngot\n%s", name, want, saved[name])
+			}
+			if name != footnotesPart && strings.Replace(saved[name], want, content, 1) != parts[name] {
+				t.Errorf("something else changed in %s:\n%s", name, saved[name])
+			}
+		}
+	}
+
+	// A header or footer that was edited is written from the model.
+	section, err := doc.DefaultSection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, err := section.Header(domain.HeaderDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	footer, err := section.Footer(domain.FooterDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addStyled(t, header, "", "edited")
+	addStyled(t, footer, "", "edited")
+	saved = packageParts(t, saveBytes(t, doc))
+	for _, name := range names[3:] {
+		got := saved[name]
+		if !strings.Contains(got, "edited") || !strings.Contains(got, `>4</w:t>`) || !strings.Contains(got, `>II</w:t>`) || strings.Count(got, `w:dirty="true"`) != 1 {
+			t.Errorf("%s was edited and its fields are not up to date:\n%s", name, got)
+		}
+	}
+	reopen(t, doc)
+}
+
+// When the note that moved the numbers is removed, the fields show what they
+// did in the file.
+func TestOpenedFootnotes_FieldsAfterRemovingTheNote(t *testing.T) {
+	parts, _ := wordPartsWithFields(t)
+	parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `<w:body>`, `<w:body><w:p><w:r><w:t>zero</w:t></w:r></w:p>`, 1)
+	doc := openParts(t, parts)
+	addNote(t, addStyled(t, doc, "", "last"), "last")
+	addNote(t, doc.Paragraphs()[0], "new")
+	if saved := packageParts(t, saveBytes(t, doc)); saved["word/header1.xml"] == parts["word/header1.xml"] {
+		t.Fatal("the note did not move the numbers")
+	}
+	if err := doc.Paragraphs()[0].RemoveRun(1); err != nil {
+		t.Fatal(err)
+	}
+	saved := packageParts(t, saveBytes(t, doc))
+	for _, name := range []string{"word/endnotes.xml", "word/comments.xml", "word/header1.xml", "word/footer1.xml"} {
+		if saved[name] != parts[name] {
+			t.Errorf("%s is not as it was:\n%s", name, saved[name])
+		}
+	}
+}
+
+func TestOpenedFootnotes_UnreadableFieldsInOtherParts(t *testing.T) {
+	parts, _ := wordPartsWithFields(t)
+	parts["word/comments.xml"] = `<w:comments xmlns:w="` + wordNS + `"><w:instrText>`
+	doc := openParts(t, parts)
+	addNote(t, doc.Paragraphs()[0], "new")
+	if saved := packageParts(t, saveBytes(t, doc)); saved["word/comments.xml"] != parts["word/comments.xml"] {
+		t.Errorf("comments.xml changed:\n%s", saved["word/comments.xml"])
+	}
+}
+
 func TestOpenedFootnotes_IDLimit(t *testing.T) {
 	for _, id := range []string{"32767", "2147483647"} {
 		parts := wordParts(t)

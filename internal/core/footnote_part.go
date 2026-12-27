@@ -10,10 +10,13 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"maps"
+	"path"
 	"strconv"
 	"strings"
 
 	"github.com/mmonterroca/docxgo/v2/internal/ooxmlmerge"
+	"github.com/mmonterroca/docxgo/v2/internal/writer"
 	xmlstructs "github.com/mmonterroca/docxgo/v2/internal/xml"
 )
 
@@ -177,9 +180,9 @@ func appendIDEdit(edits []ooxmlmerge.Edit, node *ooxmlmerge.Node, newIDs map[str
 }
 
 // ascendingIDs returns the IDs to change so that they grow in document order
-// without going over footnoteIDLimit, or nil when they already do. order holds the notes with a mark; the rest of
-// the notes in the source part, which show nowhere, go after them. Separators
-// keep theirs.
+// without going over footnoteIDLimit, or nil when they already do. order holds
+// the notes with a mark; the rest of the notes in the source part, which show
+// nowhere, go after them. Separators keep theirs.
 func ascendingIDs(source *ooxmlmerge.Node, order []string) map[string]string {
 	first := 1
 	var unmarked []string
@@ -547,17 +550,23 @@ func (s *footnoteStore) updateDocument(data []byte) ([]byte, error) {
 		}
 	}
 
-	added := make(map[string]bool)
+	s.numbers, s.added = scan.bookmarks, make(map[string]bool)
 	for _, note := range s.used() {
 		if note.bookmark != nil {
-			added[note.bookmark.Name] = true
+			s.added[note.bookmark.Name] = true
 		}
 	}
-	for _, field := range scan.repeats {
-		number, ok := scan.bookmarks[field.target]
+	return ooxmlmerge.ApplyEdits(data, s.updateFields(edits, scan.repeats))
+}
+
+// updateFields adds the edits that bring NOTEREF fields up to date with the
+// numbers found by updateDocument.
+func (s *footnoteStore) updateFields(edits []ooxmlmerge.Edit, fields []*scannedField) []ooxmlmerge.Edit {
+	for _, field := range fields {
+		number, ok := s.numbers[field.target]
 		switch {
 		case !ok: // an endnote, or a bookmark that is gone
-		case added[field.target]:
+		case s.added[field.target]:
 			edits = field.setResult(edits, strconv.Itoa(number))
 		case number == s.sourceNumbers[field.target]:
 		case field.plain && !s.customNumbering:
@@ -566,5 +575,87 @@ func (s *footnoteStore) updateDocument(data []byte) ([]byte, error) {
 			edits = field.markDirty(edits)
 		}
 	}
-	return ooxmlmerge.ApplyEdits(data, edits)
+	return edits
+}
+
+// updatePart brings the NOTEREF fields of a part other than document.xml up to
+// date. The notes they point to are in document.xml, so updateDocument goes
+// first. A part that cannot be read is returned as it is.
+func (s *footnoteStore) updatePart(data []byte) []byte {
+	if len(s.used()) == 0 || !bytes.Contains(data, []byte("instr")) {
+		return data // no w:instrText and no w:instr
+	}
+	scan, err := scanNotes(data)
+	if err != nil {
+		return data
+	}
+	updated, err := ooxmlmerge.ApplyEdits(data, s.updateFields(nil, scan.repeats))
+	if err != nil {
+		return data
+	}
+	return updated
+}
+
+// updatePreserved does the same for the parts of the source file that are
+// written back as they were: headers, footers, endnotes and comments. The maps
+// belong to the document, so the ones with changes are replaced by a copy.
+func (s *footnoteStore) updatePreserved(preserved *writer.PreservedParts) {
+	if preserved == nil || len(s.used()) == 0 {
+		return
+	}
+	update := func(parts *map[string][]byte, target string) {
+		for name, data := range *parts {
+			if !strings.EqualFold(name, target) {
+				continue
+			}
+			if updated := s.updatePart(data); !bytes.Equal(updated, data) {
+				*parts = maps.Clone(*parts)
+				(*parts)[name] = updated
+			}
+			return
+		}
+	}
+	for _, rel := range s.doc.relManager.All() {
+		switch path.Base(rel.Type) {
+		case "header", "footer", "endnotes", "comments":
+			// A header in a directory of its own can be among the additional parts.
+			target := writer.PartArchivePath(rel.Target)
+			update(&preserved.Headers, target)
+			update(&preserved.Footers, target)
+			update(&preserved.Additional, target)
+		}
+	}
+}
+
+// updateGenerated does the same for the headers and footers that are written
+// again because their content changed. They still have the fields they came
+// with, and those show the old numbers.
+func (s *footnoteStore) updateGenerated(headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, generated map[string]bool) error {
+	if len(s.used()) == 0 {
+		return nil
+	}
+	update := func(target string, part interface{}, raw *[]byte) error {
+		if !generated[writer.PartArchivePath(target)] {
+			return nil
+		}
+		data, err := marshalXML(part)
+		if err != nil {
+			return err
+		}
+		if updated := s.updatePart(data); !bytes.Equal(updated, data) {
+			*raw = append([]byte(xmlHeader), updated...)
+		}
+		return nil
+	}
+	for target, header := range headers {
+		if err := update(target, header, &header.Raw); err != nil {
+			return err
+		}
+	}
+	for target, footer := range footers {
+		if err := update(target, footer, &footer.Raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }

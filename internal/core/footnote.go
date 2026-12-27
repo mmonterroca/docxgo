@@ -217,6 +217,10 @@ type footnoteStore struct {
 
 	drawingID int // highest wp:docPr ID in the document, set by updateDocument
 
+	// Set by updateDocument for the NOTEREF fields.
+	numbers map[string]int  // bookmark -> number of its note, in the composed document.xml
+	added   map[string]bool // bookmarks of the notes added here
+
 	markStyle string // rebound to the source file's IDs by bindStyles
 	textStyle string
 }
@@ -407,7 +411,7 @@ func (s *footnoteStore) compose(ser *serializer.DocumentSerializer) (*writer.Foo
 		if err != nil {
 			return nil, err
 		}
-		return &writer.FootnotesPart{Data: data, Target: s.target}, nil
+		return &writer.FootnotesPart{Data: s.updatePart(data), Target: s.target}, nil
 	}
 	data, err := marshalXML(part)
 	if err != nil {

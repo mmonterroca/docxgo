@@ -37,6 +37,8 @@ type Header struct {
 	// produces a package Word rejects.
 	XmlnsWP string        `xml:"xmlns:wp,attr,omitempty"`
 	Content []interface{} `xml:",any"`
+
+	Raw []byte `xml:"-"` // written instead of the rest when it is set
 }
 
 // Footer represents a Word footer document (footer1.xml, footer2.xml, etc.)
@@ -49,6 +51,8 @@ type Footer struct {
 	XmlnsR  string        `xml:"xmlns:r,attr"`
 	XmlnsWP string        `xml:"xmlns:wp,attr,omitempty"`
 	Content []interface{} `xml:",any"`
+
+	Raw []byte `xml:"-"` // written instead of the rest when it is set
 }
 
 // NewHeader creates a new header document.

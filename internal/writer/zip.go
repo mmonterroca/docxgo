@@ -940,12 +940,18 @@ func relsOwnerPath(relsPath string) string {
 func (zw *ZipWriter) writeHeaderFooterParts(headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, regenerated map[string]bool, preserved *PreservedParts, roundTrip bool) (map[string]bool, error) {
 	fromModel := make(map[string]bool, len(headers)+len(footers))
 
-	writeGenerated := func(target string, part interface{}, preservedParts map[string][]byte, kind string) error {
+	writeGenerated := func(target string, part interface{}, raw []byte, preservedParts map[string][]byte, kind string) error {
 		name := PartArchivePath(target)
 		if roundTrip && hasPart(preservedParts, name) && !regenerated[name] {
 			return nil
 		}
-		if err := zw.writeXML(name, part); err != nil {
+		var err error
+		if len(raw) > 0 {
+			err = zw.writeRaw(name, raw)
+		} else {
+			err = zw.writeXML(name, part)
+		}
+		if err != nil {
 			return fmt.Errorf("write %s %s: %w", kind, name, err)
 		}
 		fromModel[name] = true
@@ -958,7 +964,7 @@ func (zw *ZipWriter) writeHeaderFooterParts(headers map[string]*xmlstructs.Heade
 		if roundTrip {
 			preservedHeaders = preserved.Headers
 		}
-		if err := writeGenerated(target, header, preservedHeaders, "header"); err != nil {
+		if err := writeGenerated(target, header, header.Raw, preservedHeaders, "header"); err != nil {
 			return nil, err
 		}
 	}
@@ -968,7 +974,7 @@ func (zw *ZipWriter) writeHeaderFooterParts(headers map[string]*xmlstructs.Heade
 		if roundTrip {
 			preservedFooters = preserved.Footers
 		}
-		if err := writeGenerated(target, footer, preservedFooters, "footer"); err != nil {
+		if err := writeGenerated(target, footer, footer.Raw, preservedFooters, "footer"); err != nil {
 			return nil, err
 		}
 	}
