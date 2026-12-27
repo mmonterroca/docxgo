@@ -1018,6 +1018,62 @@ func TestOpenedFootnotes_UnreadableFieldsInOtherParts(t *testing.T) {
 	}
 }
 
+// The mark to be updated belongs to one field, not to the ones after it.
+func TestOpenedFootnotes_DirtyStaysInItsField(t *testing.T) {
+	inPara := func(field string) string {
+		return strings.TrimSuffix(strings.TrimPrefix(field, `<w:p>`), `</w:p>`)
+	}
+	clean := inPara(wordField(` NOTEREF _Ref100 \h `, "2"))
+	dirty := strings.Replace(inPara(wordField(` NOTEREF _Ref100 \p `, "2 above")), `"begin"/>`, `"begin" w:dirty="true"/>`, 1)
+	simple := `<w:fldSimple w:instr=" NOTEREF _Ref100 \p " w:dirty="true"><w:r><w:t>2 above</w:t></w:r></w:fldSimple>`
+	for name, tt := range map[string]struct {
+		fields string
+		want   []string
+	}{
+		"dirty first":  {dirty + clean, []string{"true", ""}},
+		"clean first":  {clean + dirty, []string{"", "true"}},
+		"simple first": {simple + clean, []string{"true", ""}},
+		"in between":   {clean + dirty + clean, []string{"", "true", ""}},
+	} {
+		parts := wordParts(t)
+		parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `<w:sectPr>`, `<w:p>`+tt.fields+`</w:p><w:sectPr>`, 1)
+		doc := openParts(t, parts)
+		addText(t, doc.Paragraphs()[3], "!")
+		document := documentXML(t, doc)
+		last := document[strings.LastIndex(document, `<w:p>`):]
+		var got []string
+		for _, m := range regexp.MustCompile(`w:fldCharType="begin"(?: w:dirty="(true)")?`).FindAllStringSubmatch(last, -1) {
+			got = append(got, m[1])
+		}
+		if fmt.Sprintf("%q", got) != fmt.Sprintf("%q", tt.want) {
+			t.Errorf("%s: the fields are marked %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
+// 32767 is the last ID a note can have. Only over it do the others change.
+func TestOpenedFootnotes_LastID(t *testing.T) {
+	parts := wordParts(t)
+	parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `<w:footnoteReference w:id="2"/>`, `<w:footnoteReference w:id="32766"/>`, 1)
+	parts[footnotesPart] = strings.Replace(parts[footnotesPart], `<w:footnote w:id="2">`, `<w:footnote w:id="32766">`, 1)
+	doc := openParts(t, parts)
+	addNote(t, addStyled(t, doc, "", "three"), "N3")
+	saved := packageParts(t, saveBytes(t, doc))
+	wantNotes(t, saved, "N1", "N2", "N3")
+	for _, id := range []string{"1", "32766", "32767"} {
+		if !strings.Contains(saved[footnotesPart], `<w:footnote w:id="`+id+`">`) {
+			t.Errorf("there is no note with the ID %s:\n%s", id, saved[footnotesPart])
+		}
+	}
+
+	addNote(t, addStyled(t, doc, "", "four"), "N4")
+	saved = packageParts(t, saveBytes(t, doc))
+	wantNotes(t, saved, "N1", "N2", "N3", "N4")
+	if strings.Contains(saved[footnotesPart], `w:id="327`) {
+		t.Errorf("one more note left IDs at the limit:\n%s", saved[footnotesPart])
+	}
+}
+
 func TestOpenedFootnotes_IDLimit(t *testing.T) {
 	for _, id := range []string{"32767", "2147483647"} {
 		parts := wordParts(t)

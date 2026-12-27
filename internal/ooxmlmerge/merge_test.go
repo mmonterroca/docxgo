@@ -5,6 +5,7 @@ package ooxmlmerge
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 )
 
@@ -627,6 +628,23 @@ func TestApplyEditsAdjacentAndOverlapping(t *testing.T) {
 		if string(source) != "abcde" {
 			t.Fatalf("ApplyEdits changed the source to %q", source)
 		}
+	}
+}
+
+// Insertions at one place keep their order. They are enough for sort.Slice to
+// change it.
+func TestApplyEditsKeepsInsertionOrder(t *testing.T) {
+	var edits []Edit
+	first, second := "", ""
+	for i := 0; i < 50; i++ {
+		text := fmt.Sprintf("%d,", i)
+		first += text
+		second += "-" + text
+		edits = append(edits, Edit{3, 3, []byte("-" + text)}, Edit{1, 1, []byte(text)})
+	}
+	got, err := ApplyEdits([]byte("abcde"), edits)
+	if want := "a" + first + "bc" + second + "de"; err != nil || string(got) != want {
+		t.Errorf("ApplyEdits = %q, %v, want %q", got, err, want)
 	}
 }
 
