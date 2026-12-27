@@ -117,7 +117,7 @@ var (
 	noteTextRe    = regexp.MustCompile(`<w:t(?: [^>]*)?>([^<]*)</w:t>`)
 	markRe        = regexp.MustCompile(`<w:footnoteReference [^>]*w:id="([^"]*)"`)
 	repeatRe      = regexp.MustCompile(`(?s)NOTEREF (\S+)[^<]*</w:instrText>.*?<w:t>([^<]*)</w:t>`)
-	bookmarkRe    = regexp.MustCompile(`<w:bookmarkStart w:id="([^"]*)" w:name="([^"]*)">`)
+	bookmarkRe    = regexp.MustCompile(`<w:bookmarkStart [^>]*w:id="([^"]*)"`)
 )
 
 func compact(xml string) string {
@@ -160,6 +160,23 @@ func notesByMark(t *testing.T, parts map[string]string) []string {
 		shown = append(shown, text)
 	}
 	return shown
+}
+
+// wantBookmarks checks how many bookmarks document.xml has, and that their IDs
+// are unique.
+func wantBookmarks(t *testing.T, parts map[string]string, want int) {
+	t.Helper()
+	ids := make(map[string]bool)
+	marks := bookmarkRe.FindAllStringSubmatch(parts["word/document.xml"], -1)
+	for _, m := range marks {
+		if ids[m[1]] {
+			t.Errorf("two bookmarks have the ID %s", m[1])
+		}
+		ids[m[1]] = true
+	}
+	if len(marks) != want {
+		t.Errorf("got %d bookmarks, want %d", len(marks), want)
+	}
 }
 
 func wantNotes(t *testing.T, parts map[string]string, want ...string) {
@@ -262,16 +279,7 @@ func TestFootnote_NumbersFollowDocumentOrder(t *testing.T) {
 	wantNotes(t, parts, "A", "B", "C")
 	wantRepeats(t, parts, "3", "2", "1", "2")
 
-	ids := make(map[string]bool)
-	for _, m := range bookmarkRe.FindAllStringSubmatch(parts["word/document.xml"], -1) {
-		if ids[m[1]] {
-			t.Errorf("two bookmarks have the ID %s", m[1])
-		}
-		ids[m[1]] = true
-	}
-	if len(ids) != 5 {
-		t.Errorf("got %d bookmarks, want 5: two headings and three notes", len(ids))
-	}
+	wantBookmarks(t, parts, 5) // two headings and three notes
 	want := `<w:bookmarkStart w:id="4" w:name="_RefFootnote3"></w:bookmarkStart><w:r><w:rPr><w:rStyle w:val="FootnoteReference"></w:rStyle></w:rPr><w:footnoteReference w:id="3"></w:footnoteReference></w:r><w:bookmarkEnd w:id="4"></w:bookmarkEnd>`
 	if !strings.Contains(compact(parts["word/document.xml"]), want) {
 		t.Errorf("document.xml does not contain\n%s\ngot\n%s", want, compact(parts["word/document.xml"]))
@@ -616,6 +624,7 @@ func TestOpenedFootnotes_AddAfter(t *testing.T) {
 	saved := packageParts(t, data)
 	wantNotes(t, saved, "N1", "N2", "N3link")
 	wantRepeats(t, saved, "2", "3")
+	wantBookmarks(t, saved, 2)
 	existing := strings.TrimSuffix(wordNotes, "</w:footnotes>")
 	if !strings.HasPrefix(saved[footnotesPart], existing) {
 		t.Errorf("the notes that were in the file changed:\n%s", saved[footnotesPart])
@@ -638,6 +647,33 @@ func TestOpenedFootnotes_AddAfter(t *testing.T) {
 	if !bytes.Equal(data, saveBytes(t, doc)) {
 		t.Error("saving twice gave different bytes")
 	}
+}
+
+func TestOpenedFootnotes_AddInTable(t *testing.T) {
+	// The nested table is kept without being read, and so is its bookmark.
+	const table = `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid>` +
+		`<w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:tc><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid><w:tr><w:tc>` +
+		`<w:p><w:bookmarkStart w:id="8" w:name="nested"/><w:bookmarkEnd w:id="8"/></w:p></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>`
+	parts := wordParts(t)
+	parts["word/document.xml"] = strings.Replace(parts["word/document.xml"], `</w:p><w:p>`, `</w:p>`+table+`<w:p>`, 1)
+
+	doc := openParts(t, parts)
+	row, err := doc.Tables()[0].Row(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell, err := row.Cell(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	para := cell.Paragraphs()[0]
+	repeatNote(t, para, addNote(t, para, "cell"))
+
+	saved := packageParts(t, saveBytes(t, doc))
+	wantNotes(t, saved, "N1", "cell", "N2")
+	wantRepeats(t, saved, "2", "3")
+	wantBookmarks(t, saved, 3)
 }
 
 func TestOpenedFootnotes_AddBefore(t *testing.T) {
