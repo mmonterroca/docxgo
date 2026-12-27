@@ -995,6 +995,30 @@ func TestOpenedDocument_KeepsUnreadMedia(t *testing.T) {
 	}
 }
 
+// Some programs write entry names in another way.
+func TestOpenedDocument_MediaNames(t *testing.T) {
+	doc := NewDocument()
+	if _, err := addStyled(t, doc, "", "text").AddImageFromBytes(encodeTestPNG(t), domain.ImageFormatPNG); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"word/media/image1.png", `word\media\image1.png`, "/word/media/image1.png", "word/Media/image1.png"} {
+		parts := packageParts(t, saveBytes(t, doc))
+		image := parts["word/media/image1.png"]
+		delete(parts, "word/media/image1.png")
+		parts[name] = image
+
+		var got []string
+		for saved, data := range packageParts(t, saveBytes(t, openParts(t, parts))) {
+			if data == image {
+				got = append(got, saved)
+			}
+		}
+		if len(got) != 1 || !strings.EqualFold(got[0], "word/media/image1.png") {
+			t.Errorf("the image in %s is saved in %q", name, got)
+		}
+	}
+}
+
 func TestOpenedDocument_FirstFootnote(t *testing.T) {
 	for name, settings := range map[string]string{
 		"before compat":     `<w:settings xmlns:w="` + wordNS + `"><w:zoom w:percent="100"/>%s<w:compat/><w:rsids/></w:settings>`,
