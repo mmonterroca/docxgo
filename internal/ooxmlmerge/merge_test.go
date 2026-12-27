@@ -604,6 +604,32 @@ func TestApplyEditsHandlesInsertionAtReplacementStart(t *testing.T) {
 	}
 }
 
+func TestApplyEditsAdjacentAndOverlapping(t *testing.T) {
+	for _, tt := range []struct {
+		edits []Edit
+		want  string // empty for an error
+	}{
+		{nil, "abcde"},
+		{[]Edit{{0, 5, nil}, {5, 5, []byte("X")}, {0, 0, []byte("Y")}}, "YX"},
+		{[]Edit{{3, 5, []byte("D")}, {1, 3, []byte("B")}, {3, 3, []byte("+")}}, "aB+D"},
+		{[]Edit{{1, 3, nil}, {2, 4, nil}}, ""},
+		{[]Edit{{1, 3, nil}, {1, 2, nil}}, ""},
+		{[]Edit{{1, 4, nil}, {2, 2, []byte("X")}}, ""},
+		{[]Edit{{4, 6, nil}}, ""},
+		{[]Edit{{3, 2, nil}}, ""},
+		{[]Edit{{-1, 2, nil}}, ""},
+	} {
+		source := []byte("abcde")
+		got, err := ApplyEdits(source, tt.edits)
+		if (err != nil) != (tt.want == "") || string(got) != tt.want {
+			t.Errorf("ApplyEdits(%v) = %q, %v, want %q", tt.edits, got, err, tt.want)
+		}
+		if string(source) != "abcde" {
+			t.Fatalf("ApplyEdits changed the source to %q", source)
+		}
+	}
+}
+
 func TestSplicePolicyUsesSourceRelativeOffsets(t *testing.T) {
 	source := mustParse(t, `<w:root><w:a/>gap<w:b/></w:root>`)
 	snapshot := mustParse(t, `<w:root><w:a/><w:b/></w:root>`)
