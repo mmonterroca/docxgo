@@ -173,7 +173,8 @@ func (m markBookmarks) contains(id string) bool {
 func noteMarkBookmarks(para *Element) markBookmarks {
 	var found markBookmarks
 	for i, child := range para.Children {
-		if !isWordElement(child, "r") || !isOnlyNoteReference(child) {
+		// One part is the mark alone, with its own text when it has a custom one.
+		if !isWordElement(child, "r") || len(splitAtNoteReferences(child)) != 1 {
 			continue
 		}
 		ends := make(map[string]bool)
@@ -199,20 +200,6 @@ func noteMarkBookmarks(para *Element) markBookmarks {
 		}
 	}
 	return found
-}
-
-func isOnlyNoteReference(run *Element) bool {
-	references := 0
-	for _, child := range run.Children {
-		switch {
-		case isNoteReference(child):
-			references++
-		case isWordElement(child, "rPr"):
-		default:
-			return false
-		}
-	}
-	return references == 1
 }
 
 // noteReferenceField is a NOTEREF field being read: another mark for a note.

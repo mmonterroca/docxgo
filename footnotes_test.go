@@ -761,6 +761,28 @@ func TestOpenedFootnotes_UnmarkedAndCustomMarks(t *testing.T) {
 	}
 }
 
+// NOTEREF fields can point to a mark of its own too.
+func TestOpenedFootnotes_BookmarkAroundCustomMark(t *testing.T) {
+	for _, mark := range []string{`<w:t>*</w:t>`, `<w:sym w:font="Symbol" w:char="F02A"/>`} {
+		parts := wordParts(t)
+		parts["word/document.xml"] = strings.NewReplacer(
+			`<w:footnoteReference w:id="2"/>`, `<w:footnoteReference w:customMarkFollows="1" w:id="2"/>`+mark,
+			`<w:t>2</w:t>`, `<w:t>*</w:t>`,
+		).Replace(parts["word/document.xml"])
+		doc := openParts(t, parts)
+		addNote(t, doc.Paragraphs()[0], "new")
+		for _, para := range doc.Paragraphs() {
+			addText(t, para, "!")
+		}
+		saved := packageParts(t, saveBytes(t, doc))
+		wantRepeats(t, saved, "*")
+		want := regexp.MustCompile(`<w:bookmarkStart w:id="7" w:name="_Ref100"></w:bookmarkStart><w:r>.{0,99}<w:footnoteReference w:customMarkFollows="1" w:id="3"></w:footnoteReference><w:(t|sym)[^/]*</w:(t|sym)></w:r><w:bookmarkEnd w:id="7">`)
+		if got := compact(saved["word/document.xml"]); !want.MatchString(got) {
+			t.Errorf("the bookmark is not around the mark %s:\n%s", mark, got)
+		}
+	}
+}
+
 func TestOpenedFootnotes_CustomNumbering(t *testing.T) {
 	for name, change := range map[string]struct{ part, old, new string }{
 		"section":  {"word/document.xml", `<w:sectPr>`, `<w:sectPr><w:footnotePr><w:numFmt w:val="lowerRoman"/></w:footnotePr>`},
