@@ -1132,6 +1132,7 @@ func (d *document) composeRoundTripMainDocument() ([]byte, error) {
 	}
 	composeSerializer := serializer.NewDocumentSerializer()
 	composeSerializer.EnsureDrawingIDAtLeast(rt.maxDrawingID)
+	composeSerializer.EnsureDrawingIDAtLeast(d.sourceFootnotesDrawingID())
 
 	current := make(map[interface{}]bool, len(d.blocks))
 	for _, block := range d.blocks {

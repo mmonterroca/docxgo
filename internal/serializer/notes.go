@@ -17,7 +17,9 @@ type NoteReference struct {
 	ID      string // w:id of the note
 	Style   string // character style of the mark, may be empty
 
-	// CustomMark replaces the automatic number when CustomMarkFollows is set.
+	// CustomSymbols and CustomMark, in that order, replace the automatic
+	// number when CustomMarkFollows is set.
+	CustomSymbols     []NoteSymbol
 	CustomMark        string
 	CustomMarkFollows bool
 
@@ -26,6 +28,12 @@ type NoteReference struct {
 	// Field, when set, makes this a repeated mark: a NOTEREF field that shows
 	// the number of a note referenced elsewhere. ID is not written then.
 	Field *NoteReferenceField
+}
+
+// NoteSymbol is a character of a symbol font used as a mark.
+type NoteSymbol struct {
+	Font string
+	Char string // hexadecimal code
 }
 
 // NoteBookmark is a bookmark that covers a note mark and nothing else.
@@ -81,7 +89,12 @@ func (s *ParagraphSerializer) serializeNoteReference(run domain.Run, ref *NoteRe
 	target := &xml.NoteReference{ID: ref.ID}
 	if ref.CustomMarkFollows {
 		target.CustomMarkFollows = "1"
-		mark.Text = s.runSerializer.serializeTextContent(ref.CustomMark)
+		for _, symbol := range ref.CustomSymbols {
+			mark.Symbols = append(mark.Symbols, &xml.Symbol{Font: symbol.Font, Char: symbol.Char})
+		}
+		if ref.CustomMark != "" || len(ref.CustomSymbols) == 0 {
+			mark.Text = s.runSerializer.serializeTextContent(ref.CustomMark)
+		}
 	}
 	if ref.Endnote {
 		mark.EndnoteReference = target

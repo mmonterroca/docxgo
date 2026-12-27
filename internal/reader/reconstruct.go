@@ -64,6 +64,8 @@ type fieldState struct {
 	expectingResult bool
 	pendingField    domain.Field
 
+	dirty bool // w:dirty of the field being read
+
 	// NOTEREF fields are read apart from the others: see notes.go.
 	noteReference  *noteReferenceField   // open, its result being read
 	noteReferences []*noteReferenceField // ended, not yet in the paragraph
@@ -1875,12 +1877,14 @@ func (s *fieldState) handleFieldChar(elem *Element) error {
 	case "begin":
 		s.reset()
 		s.active = true
+		dirty, _ := getWordAttr(elem, "dirty")
+		s.dirty = parseBoolAttr(dirty)
 	case "separate":
 		if !s.active {
 			return nil
 		}
 		if isNoteReferenceInstruction(s.instruction.String()) {
-			s.noteReference = &noteReferenceField{code: strings.TrimSpace(s.instruction.String())}
+			s.noteReference = &noteReferenceField{code: strings.TrimSpace(s.instruction.String()), dirty: s.dirty}
 			s.instruction.Reset()
 			return nil
 		}

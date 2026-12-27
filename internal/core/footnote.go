@@ -65,6 +65,9 @@ type noteMark struct {
 // NoteReference describes a note mark read from a file.
 type NoteReference = serializer.NoteReference
 
+// NoteSymbol is a w:sym of a custom mark.
+type NoteSymbol = serializer.NoteSymbol
+
 // NoteBookmark is a bookmark around a note mark.
 type NoteBookmark = serializer.NoteBookmark
 
@@ -199,17 +202,20 @@ type footnoteStore struct {
 	relManager *manager.RelationshipManager
 
 	ready           bool
-	maxID           int    // highest footnote ID the source file uses
-	target          string // relationship target of the part
-	source          []byte // the part as read, nil when there was none
-	sourceRels      int    // relationships it already had
-	customNumbering bool   // the file changes how footnotes are numbered
-	registered      bool   // the part is ours and its relationship is in the package
+	maxID           int            // highest footnote ID the source file uses
+	target          string         // relationship target of the part
+	source          []byte         // the part as read, nil when there was none
+	sourceRels      int            // relationships it already had
+	customNumbering bool           // the file changes how footnotes are numbered
+	sourceNumbers   map[string]int // bookmark -> number of its note, in the source file
+	registered      bool           // the part is ours and its relationship is in the package
 
 	// Set by updateDocument for insertFootnotes: the IDs of the composed
 	// document.xml in the order their marks appear, and the ones to change.
 	order  []string
 	newIDs map[string]string
+
+	drawingID int // highest wp:docPr ID in the document, set by updateDocument
 
 	markStyle string // rebound to the source file's IDs by bindStyles
 	textStyle string
@@ -260,6 +266,7 @@ func (s *footnoteStore) prepare() error {
 		}
 		maxID = max(maxID, body.maxFootnoteID)
 		s.customNumbering = body.customNumbering
+		s.sourceNumbers = body.bookmarks
 	}
 	if root, err := parseSettings(s.doc.preservedSettings); err == nil && changesNumbering(root) {
 		s.customNumbering = true
@@ -386,6 +393,7 @@ func (s *footnoteStore) compose(ser *serializer.DocumentSerializer) (*writer.Foo
 		return nil, nil
 	}
 
+	ser.EnsureDrawingIDAtLeast(s.drawingID)
 	part := xmlstructs.NewFootnotes()
 	if s.source != nil {
 		part.Notes = nil
@@ -469,6 +477,20 @@ func (d *document) sourceFootnotes() (target string, data []byte, rels []*xmlstr
 		rels = parseRelationships(raw)
 	}
 	return rel.Target, data, rels
+}
+
+// sourceFootnotesDrawingID returns the highest wp:docPr ID in the footnotes of
+// the source file.
+func (d *document) sourceFootnotesDrawingID() int {
+	_, data, _ := d.sourceFootnotes()
+	if !bytes.Contains(data, []byte("docPr")) {
+		return 0
+	}
+	root, err := parseFootnotesPart(data)
+	if err != nil {
+		return 0
+	}
+	return maxDrawingID(0, root)
 }
 
 // preservedPart looks up a part docxgo keeps without reading. Part names are

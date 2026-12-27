@@ -7,6 +7,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
 	"strconv"
@@ -20,6 +21,9 @@ const (
 	xmlHeader = xml.Header
 
 	namespaceMarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+	// footnoteIDLimit is the highest footnote ID the Open XML SDK accepts.
+	footnoteIDLimit = 32767
 )
 
 func isWordNode(node *ooxmlmerge.Node, local string) bool {
@@ -36,6 +40,36 @@ func maxNoteID(current int, node *ooxmlmerge.Node, local string) int {
 		if id, err := strconv.Atoi(strings.TrimSpace(wordAttr(node, "id"))); err == nil && id > current {
 			return id
 		}
+	}
+	return current
+}
+
+// charData returns the text directly inside node, with its entities resolved.
+func charData(node *ooxmlmerge.Node) string {
+	var text strings.Builder
+	decoder := xml.NewDecoder(bytes.NewReader(node.Raw[node.ContentStart:node.ContentEnd]))
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return text.String()
+		}
+		if data, ok := token.(xml.CharData); ok {
+			text.Write(data)
+		}
+	}
+}
+
+// maxDrawingID returns the highest wp:docPr ID in node, or current if it is
+// higher.
+func maxDrawingID(current int, node *ooxmlmerge.Node) int {
+	if node.Name.Local == "docPr" {
+		value, _ := node.Attr(ooxmlmerge.Name("", "id"))
+		if id, err := strconv.Atoi(value); err == nil && id > current {
+			current = id
+		}
+	}
+	for _, child := range node.Children {
+		current = maxDrawingID(current, child)
 	}
 	return current
 }
@@ -142,8 +176,8 @@ func appendIDEdit(edits []ooxmlmerge.Edit, node *ooxmlmerge.Node, newIDs map[str
 	return edits
 }
 
-// ascendingIDs returns the IDs to change so that they grow in document order,
-// or nil when they already do. order holds the notes with a mark; the rest of
+// ascendingIDs returns the IDs to change so that they grow in document order
+// without going over footnoteIDLimit, or nil when they already do. order holds the notes with a mark; the rest of
 // the notes in the source part, which show nowhere, go after them. Separators
 // keep theirs.
 func ascendingIDs(source *ooxmlmerge.Node, order []string) map[string]string {
@@ -181,7 +215,7 @@ func ascendingIDs(source *ooxmlmerge.Node, order []string) map[string]string {
 		last = n
 		newIDs[id] = strconv.Itoa(first + i)
 	}
-	if sorted {
+	if sorted && last <= footnoteIDLimit {
 		return nil
 	}
 	return newIDs
@@ -300,6 +334,7 @@ type noteScan struct {
 
 	order      []string // footnote IDs, in document order
 	references []*ooxmlmerge.Node
+	drawingID  int  // highest wp:docPr ID
 	fallback   bool // inside mc:Fallback, the same content as the Choice before it
 
 	number    int            // footnotes numbered so far
@@ -311,9 +346,14 @@ type noteScan struct {
 
 // scannedField is a field and the text of its result.
 type scannedField struct {
+	start       *ooxmlmerge.Node // the w:fldSimple or the opening w:fldChar
 	instruction strings.Builder
 	inResult    bool
 	result      []*ooxmlmerge.Node
+
+	// Set by parse, for a NOTEREF field.
+	target string // bookmark it points to
+	plain  bool   // it shows the number of the note and nothing else
 }
 
 func scanNotes(data []byte) (*noteScan, error) {
@@ -323,6 +363,7 @@ func scanNotes(data []byte) (*noteScan, error) {
 	}
 	scan := &noteScan{bookmarks: make(map[string]int), open: make(map[string]string)}
 	scan.visit(root)
+	scan.drawingID = maxDrawingID(0, root)
 	return scan, nil
 }
 
@@ -350,21 +391,21 @@ func (s *noteScan) visit(node *ooxmlmerge.Node) {
 		case "sectPr":
 			s.customNumbering = s.customNumbering || changesNumbering(node)
 		case "fldChar":
-			s.fieldChar(wordAttr(node, "fldCharType"))
+			s.fieldChar(node, wordAttr(node, "fldCharType"))
 		case "instrText":
 			if n := len(s.fields); n > 0 && !s.fields[n-1].inResult {
-				s.fields[n-1].instruction.Write(node.Raw[node.ContentStart:node.ContentEnd])
+				s.fields[n-1].instruction.WriteString(charData(node))
 			}
 		case "t":
 			if n := len(s.fields); n > 0 && s.fields[n-1].inResult {
 				s.fields[n-1].result = append(s.fields[n-1].result, node)
 			}
 		case "fldSimple":
-			field := &scannedField{inResult: true}
+			field := &scannedField{start: node, inResult: true}
 			field.instruction.WriteString(wordAttr(node, "instr"))
 			s.fields = append(s.fields, field)
 			s.visitChildren(node)
-			s.fieldChar("end")
+			s.fieldChar(node, "end")
 			return
 		}
 	}
@@ -390,17 +431,17 @@ func (s *noteScan) addReference(node *ooxmlmerge.Node) {
 	}
 }
 
-func (s *noteScan) fieldChar(kind string) {
+func (s *noteScan) fieldChar(node *ooxmlmerge.Node, kind string) {
 	switch kind {
 	case "begin":
-		s.fields = append(s.fields, &scannedField{})
+		s.fields = append(s.fields, &scannedField{start: node})
 	case "separate":
 		if n := len(s.fields); n > 0 {
 			s.fields[n-1].inResult = true
 		}
 	case "end":
 		if n := len(s.fields); n > 0 {
-			if field := s.fields[n-1]; field.target() != "" {
+			if field := s.fields[n-1]; field.parse() {
 				s.repeats = append(s.repeats, field)
 			}
 			s.fields = s.fields[:n-1]
@@ -408,22 +449,81 @@ func (s *noteScan) fieldChar(kind string) {
 	}
 }
 
-// target returns the bookmark of a NOTEREF field, or "" for any other field.
-func (f *scannedField) target() string {
+// parse reads the instruction, and reports whether it is a NOTEREF field.
+func (f *scannedField) parse() bool {
 	words := strings.Fields(f.instruction.String())
 	if len(words) < 2 || !strings.EqualFold(words[0], "NOTEREF") {
-		return ""
+		return false
 	}
-	return strings.Trim(words[1], `"`)
+	f.plain = true
+	for i := 1; i < len(words); i++ {
+		word := words[i]
+		switch {
+		case strings.HasPrefix(word, `\*`):
+			format := word[2:]
+			if format == "" && i+1 < len(words) {
+				i++
+				format = words[i]
+			}
+			f.plain = f.plain && strings.EqualFold(format, "MERGEFORMAT")
+		case strings.EqualFold(word, `\f`), strings.EqualFold(word, `\h`):
+		case strings.HasPrefix(word, `\`):
+			f.plain = false // \p adds "above" or "below"
+		case f.target == "":
+			f.target = strings.Trim(word, `"`)
+		}
+	}
+
+	var result strings.Builder
+	for _, node := range f.result {
+		result.WriteString(charData(node))
+	}
+	if _, err := strconv.Atoi(strings.TrimSpace(result.String())); err != nil {
+		f.plain = false
+	}
+	return f.target != ""
+}
+
+// setResult adds the edits that make the field show text.
+func (f *scannedField) setResult(edits []ooxmlmerge.Edit, text string) []ooxmlmerge.Edit {
+	for _, node := range f.result {
+		if node.SelfClosing {
+			continue
+		}
+		edits = append(edits, ooxmlmerge.Edit{Start: node.ContentStart, End: node.ContentEnd, Replacement: []byte(text)})
+		text = ""
+	}
+	return edits
+}
+
+// markDirty adds the edit that makes the application work out the field when
+// it opens the document.
+func (f *scannedField) markDirty(edits []ooxmlmerge.Edit) []ooxmlmerge.Edit {
+	var known ooxmlmerge.Attribute
+	for _, attr := range f.start.Attributes {
+		if !isWordprocessingNamespace(attr.Name.Namespace) {
+			continue
+		}
+		switch attr.Name.Local {
+		case "dirty":
+			return append(edits, ooxmlmerge.Edit{Start: attr.ValueStart, End: attr.ValueEnd, Replacement: []byte("true")})
+		case "fldCharType", "instr":
+			known = attr
+		}
+	}
+	if known.Name.Prefix == "" {
+		return edits
+	}
+	return append(edits, ooxmlmerge.Edit{Start: known.End, End: known.End, Replacement: []byte(` ` + known.Name.Prefix + `:dirty="true"`)})
 }
 
 // updateDocument brings the note numbers of a composed document.xml up to
 // date. A new note shifts the ones after it, and only here are the notes that
 // came with the file and the new ones in one sequence: it updates the results
 // of the NOTEREF fields, and the IDs when they no longer follow the order of
-// the marks. When the file has its own numbering, only the fields added here
-// get a number, and they are marked for the application to work out the final
-// one.
+// the marks. A field that came with the file is left alone while its number is
+// the same. When it is not, and the field or the file shows numbers in another
+// way than 1, 2, 3..., the field is marked for the application to update.
 func (s *footnoteStore) updateDocument(data []byte) ([]byte, error) {
 	if s == nil || len(s.used()) == 0 {
 		return data, nil
@@ -434,12 +534,13 @@ func (s *footnoteStore) updateDocument(data []byte) ([]byte, error) {
 	}
 
 	var edits []ooxmlmerge.Edit
-	s.order, s.newIDs = scan.order, nil
+	s.order, s.newIDs, s.drawingID = scan.order, nil, scan.drawingID
 	if s.source != nil {
 		source, err := parseFootnotesPart(s.source)
 		if err != nil {
 			return nil, err
 		}
+		s.drawingID = maxDrawingID(s.drawingID, source)
 		s.newIDs = ascendingIDs(source, scan.order)
 		for _, reference := range scan.references {
 			edits = appendIDEdit(edits, reference, s.newIDs)
@@ -453,20 +554,16 @@ func (s *footnoteStore) updateDocument(data []byte) ([]byte, error) {
 		}
 	}
 	for _, field := range scan.repeats {
-		if s.customNumbering && !added[field.target()] {
-			continue
-		}
-		number, ok := scan.bookmarks[field.target()]
-		if !ok {
-			continue // an endnote, or a bookmark that is gone
-		}
-		text := strconv.Itoa(number)
-		for _, node := range field.result {
-			if node.SelfClosing {
-				continue
-			}
-			edits = append(edits, ooxmlmerge.Edit{Start: node.ContentStart, End: node.ContentEnd, Replacement: []byte(text)})
-			text = ""
+		number, ok := scan.bookmarks[field.target]
+		switch {
+		case !ok: // an endnote, or a bookmark that is gone
+		case added[field.target]:
+			edits = field.setResult(edits, strconv.Itoa(number))
+		case number == s.sourceNumbers[field.target]:
+		case field.plain && !s.customNumbering:
+			edits = field.setResult(edits, strconv.Itoa(number))
+		default:
+			edits = field.markDirty(edits)
 		}
 	}
 	return ooxmlmerge.ApplyEdits(data, edits)

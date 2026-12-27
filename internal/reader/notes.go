@@ -45,8 +45,8 @@ func addNoteReference(para domain.Paragraph, ref *core.NoteReference, props *Ele
 
 // splitAtNoteReferences divides a w:r that holds note references into one
 // element per reference and per stretch of other content, each with the run's
-// properties. It returns nil when the run has none. The text after a reference
-// with a custom mark is that mark, so it stays with the reference.
+// properties. It returns nil when the run has none. The symbols and text
+// after a reference with a custom mark are that mark, so they stay with it.
 func splitAtNoteReferences(elem *Element) []*Element {
 	found := false
 	for _, child := range elem.Children {
@@ -86,6 +86,10 @@ func splitAtNoteReferences(elem *Element) []*Element {
 			flush()
 			part := newPart(child)
 			if hasCustomMark(child) {
+				for i+1 < len(elem.Children) && isWordElement(elem.Children[i+1], "sym") {
+					i++
+					part.Children = append(part.Children, elem.Children[i])
+				}
 				for i+1 < len(elem.Children) && isWordElement(elem.Children[i+1], "t") {
 					i++
 					part.Children = append(part.Children, elem.Children[i])
@@ -110,11 +114,16 @@ func hydrateNoteRun(para domain.Paragraph, parts []*Element, ctx *reconstructCon
 	for _, part := range parts {
 		var reference *Element
 		var mark strings.Builder
+		var symbols []core.NoteSymbol
 		for _, child := range part.Children {
 			if isNoteReference(child) {
 				reference = child
 			} else if isWordElement(child, "t") {
 				mark.WriteString(child.Text)
+			} else if isWordElement(child, "sym") {
+				font, _ := getWordAttr(child, "font")
+				char, _ := getWordAttr(child, "char")
+				symbols = append(symbols, core.NoteSymbol{Font: font, Char: char})
 			}
 		}
 		if reference == nil {
@@ -132,6 +141,7 @@ func hydrateNoteRun(para domain.Paragraph, parts []*Element, ctx *reconstructCon
 		}
 		if ref.CustomMarkFollows {
 			ref.CustomMark = mark.String()
+			ref.CustomSymbols = symbols
 		}
 		if state != nil {
 			ref.Bookmarks = state.markBookmarks
@@ -207,6 +217,7 @@ func isOnlyNoteReference(run *Element) bool {
 // noteReferenceField is a NOTEREF field being read: another mark for a note.
 type noteReferenceField struct {
 	code   string
+	dirty  bool
 	result strings.Builder
 	props  *Element
 }
@@ -218,7 +229,7 @@ func isNoteReferenceInstruction(instr string) bool {
 
 func (f *noteReferenceField) addTo(para domain.Paragraph) error {
 	return addNoteReference(para, &core.NoteReference{
-		Field: &core.NoteReferenceField{Code: f.code, Result: f.result.String()},
+		Field: &core.NoteReferenceField{Code: f.code, Result: f.result.String(), Dirty: f.dirty},
 	}, f.props)
 }
 
@@ -249,7 +260,8 @@ func (s *fieldState) flushNoteReferences(para domain.Paragraph) error {
 
 // hydrateSimpleNoteReference reads a NOTEREF written as w:fldSimple.
 func hydrateSimpleNoteReference(para domain.Paragraph, elem *Element, instr string) error {
-	field := &noteReferenceField{code: strings.TrimSpace(instr)}
+	dirty, _ := getWordAttr(elem, "dirty")
+	field := &noteReferenceField{code: strings.TrimSpace(instr), dirty: parseBoolAttr(dirty)}
 	for _, child := range elem.Children {
 		if !isWordElement(child, "r") {
 			continue
