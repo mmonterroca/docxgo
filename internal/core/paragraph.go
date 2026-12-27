@@ -81,6 +81,7 @@ type paragraph struct {
 	// one set through the public SetBookmark) -- see HydrateBookmark.
 	bookmarkHydrated bool
 	mediaManager     *manager.MediaManager
+	story            *story // the part of the document this paragraph is in
 }
 
 // NewParagraph creates a new Paragraph.

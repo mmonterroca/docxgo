@@ -314,6 +314,11 @@ func (s *ParagraphSerializer) Serialize(para domain.Paragraph) *xml.Paragraph {
 
 	// Serialize runs - expand runs with fields into multiple XML runs
 	for _, run := range para.Runs() {
+		if ref := noteReferenceOf(run); ref != nil {
+			xmlPara.Elements = append(xmlPara.Elements, s.serializeNoteReference(run, ref)...)
+			continue
+		}
+
 		// Check if run has fields
 		if runWithFields, ok := run.(interface{ Fields() []domain.Field }); ok {
 			fields := runWithFields.Fields()
@@ -2006,6 +2011,14 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style, exp
 			props.Underline = &xml.Underline{
 				Val: s.underlineStyleToString(underline),
 			}
+			hasProps = true
+		}
+	}
+
+	// Superscript/subscript
+	if rs, ok := style.(interface{ VertAlign() domain.VertAlign }); ok {
+		if val := vertAlignToString(rs.VertAlign()); val != "" {
+			props.VertAlign = &xml.VertAlign{Val: val}
 			hasProps = true
 		}
 	}

@@ -26,7 +26,6 @@ type IDGenerator struct {
 	shapeCounter     atomic.Uint64
 	relCounter       atomic.Uint64
 	commentCounter   atomic.Uint64
-	footnoteCounter  atomic.Uint64
 	endnoteCounter   atomic.Uint64
 }
 
@@ -89,12 +88,6 @@ func (g *IDGenerator) NextCommentID() string {
 	return fmt.Sprintf("%s%d", constants.IDPrefixComment, id)
 }
 
-// NextFootnoteID generates the next footnote ID.
-func (g *IDGenerator) NextFootnoteID() string {
-	id := g.footnoteCounter.Add(1)
-	return fmt.Sprintf("%s%d", constants.IDPrefixFootnote, id)
-}
-
 // NextEndnoteID generates the next endnote ID.
 func (g *IDGenerator) NextEndnoteID() string {
 	id := g.endnoteCounter.Add(1)
@@ -121,7 +114,6 @@ func (g *IDGenerator) Reset() {
 	g.shapeCounter.Store(0)
 	g.relCounter.Store(0)
 	g.commentCounter.Store(0)
-	g.footnoteCounter.Store(0)
 	g.endnoteCounter.Store(0)
 }
 

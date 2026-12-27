@@ -28,6 +28,7 @@ type characterStyle struct {
 	underline domain.UnderlineStyle
 	color     domain.Color
 	size      int // in half-points
+	vertAlign domain.VertAlign
 	explicit  StyleProps
 }
 
@@ -243,4 +244,11 @@ func (cs *characterStyle) SetSize(halfPoints int) error {
 	cs.size = halfPoints
 	cs.explicit |= StyleSize
 	return nil
+}
+
+// VertAlign returns whether the style raises or lowers the text.
+func (cs *characterStyle) VertAlign() domain.VertAlign {
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	return cs.vertAlign
 }

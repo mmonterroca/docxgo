@@ -169,6 +169,20 @@ type Paragraph interface {
 	// SetKeepNext, an explicit false is written too.
 	SetKeepLines(keep bool) error
 
+	// AddFootnote adds a footnote mark at the end of the paragraph and returns
+	// the note it points to, empty. Marks are numbered in document order, not
+	// in the order they are created. It works in the body and in table cells;
+	// Word does not allow footnotes in headers, footers or other footnotes,
+	// and there it returns an error.
+	//
+	// The mark is a run: it shows up in Runs with empty text, RemoveRun takes
+	// it out, and a note whose marks have all been removed is not saved.
+	AddFootnote() (Footnote, error)
+
+	// AddFootnoteReference adds another mark for a note that already has one,
+	// with the same number. The note must come from the same document.
+	AddFootnoteReference(note Footnote) error
+
 	// ClearRuns removes all runs from the paragraph.
 	ClearRuns()
 

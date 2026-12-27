@@ -552,3 +552,31 @@ func (sm *styleManager) IsBuiltIn(styleID string) bool {
 
 	return sm.builtInStyleIDs[styleID]
 }
+
+// EnsureFootnoteStyles adds the footnote styles sm does not have yet. They are
+// not part of the initial set so that the styles.xml of a document without
+// footnotes stays as it was. A FootnoteReference style the caller added first
+// is kept.
+func EnsureFootnoteStyles(manager domain.StyleManager) {
+	sm, ok := manager.(*styleManager)
+	if !ok {
+		return
+	}
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+
+	if _, exists := sm.styles[domain.StyleIDFootnoteText]; !exists {
+		text := newParagraphStyle(domain.StyleIDFootnoteText, "footnote text", true)
+		_ = text.SetBasedOn(domain.StyleIDNormal)
+		_ = text.SetSize(constants.DefaultFootnoteFontSize)
+		_ = text.SetSpacingAfter(0)
+		_ = text.SetLineSpacing(constants.DefaultLineSpacing)
+		sm.styles[domain.StyleIDFootnoteText] = text
+	}
+	if _, exists := sm.styles[domain.StyleIDFootnoteReference]; !exists {
+		mark := newCharacterStyle(domain.StyleIDFootnoteReference, "footnote reference", true)
+		_ = mark.SetBasedOn(domain.StyleIDDefaultParagraphFont)
+		mark.vertAlign = domain.VertAlignSuperscript
+		sm.styles[domain.StyleIDFootnoteReference] = mark
+	}
+}

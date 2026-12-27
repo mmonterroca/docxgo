@@ -95,6 +95,9 @@ type document struct {
 	// bookmark never collides with one the source already had, wherever in
 	// the document it sits. See ObserveHydratedBookmarkID.
 	maxHydratedBookmarkID int
+
+	footnotes *footnoteStore
+	bodyStory *story
 }
 
 // NewDocument creates a new Document.
@@ -136,7 +139,7 @@ func NewDocumentForReconstruction() domain.Document {
 func newBareDocument() *document {
 	idGen := manager.NewIDGenerator()
 	relManager := manager.NewRelationshipManager(idGen)
-	return &document{
+	doc := &document{
 		paragraphs:            make([]domain.Paragraph, 0, constants.DefaultParagraphCapacity),
 		tables:                make([]domain.Table, 0, constants.DefaultTableCapacity),
 		sections:              make([]domain.Section, 0, 1),
@@ -148,6 +151,9 @@ func newBareDocument() *document {
 		styleManager:          manager.NewStyleManager(),
 		maxHydratedBookmarkID: -1,
 	}
+	doc.footnotes = newFootnoteStore(doc)
+	doc.bodyStory = &story{footnotes: doc.footnotes}
+	return doc
 }
 
 // ensureActiveSection guarantees the document has a current section and returns it.
@@ -182,6 +188,7 @@ func (d *document) AddParagraph() (domain.Paragraph, error) {
 
 	id := d.idGen.NextParagraphID()
 	para := NewParagraph(id, d.idGen, d.relManager, d.mediaManager)
+	setStory(para, d.bodyStory)
 	d.paragraphs = append(d.paragraphs, para)
 	d.blocks = append(d.blocks, domain.Block{Paragraph: para})
 	return para, nil
@@ -204,6 +211,7 @@ func (d *document) AddTable(rows, cols int) (domain.Table, error) {
 
 	id := d.idGen.NextTableID()
 	table := NewTable(id, rows, cols, d.idGen, d.relManager, d.mediaManager)
+	setStory(table, d.bodyStory)
 	d.tables = append(d.tables, table)
 	d.blocks = append(d.blocks, domain.Block{Table: table})
 	return table, nil
@@ -402,7 +410,9 @@ func (d *document) RemoveBlock(index int) error {
 // whose bookmark was set through the public SetBookmark rather than
 // hydration, is unaffected and still gets renumbered freely -- generation is
 // the status quo everywhere except a hydrated source bookmark.
-func (d *document) generateHeadingBookmarks() {
+//
+// It returns the first bookmark ID left free.
+func (d *document) generateHeadingBookmarks() int {
 	bookmarkCounter := d.maxHydratedBookmarkID + 1
 
 	for _, para := range d.paragraphs {
@@ -425,6 +435,7 @@ func (d *document) generateHeadingBookmarks() {
 			bookmarkCounter++
 		}
 	}
+	return bookmarkCounter
 }
 
 // sortedKeys returns m's keys in ascending order, so a map-backed collection
@@ -786,7 +797,7 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 	}
 
 	// Generate bookmarks for headings (needed for TOC)
-	d.generateHeadingBookmarks()
+	nextBookmarkID := d.generateHeadingBookmarks()
 
 	// Ensure headers and footers have relationships/targets before serialization
 	d.prepareHeaderFooterRelationships()
@@ -794,6 +805,7 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 	// Ensure required base relationships are present before serialization
 	d.ensureDefaultRelationships()
 	d.ensureNumberingRelationship()
+	d.footnotes.resolve(nextBookmarkID)
 
 	numberingData, err := d.composeNumberingPart()
 	if err != nil {
@@ -808,7 +820,14 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 	if rawDocument, err := d.composeRoundTripMainDocument(); err != nil {
 		return 0, errors.Wrap(err, "Document.WriteTo")
 	} else if len(rawDocument) > 0 {
+		if rawDocument, err = d.footnotes.updateDocument(rawDocument); err != nil {
+			return 0, errors.Wrap(err, "Document.WriteTo")
+		}
 		xmlDoc.Raw = rawDocument
+	}
+	footnotesPart, err := d.footnotes.compose(ser)
+	if err != nil {
+		return 0, errors.Wrap(err, "Document.WriteTo")
 	}
 	headers, footers := ser.SerializeSectionParts(d)
 
@@ -816,10 +835,17 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 	// hyperlink placed in one). Collected after prepareHeaderFooterRelationships
 	// above, which is what assigns each part its target name.
 	partRels := d.collectPartRelationships()
+	if name, rels := d.footnotes.relationships(); rels != nil {
+		if partRels == nil {
+			partRels = make(map[string]*xmlstructs.Relationships, 1)
+		}
+		partRels[name] = rels
+	}
 
 	// Create ZIP writer
 	zipWriter := writer.NewZipWriter(w)
 	zipWriter.SetLanguage(d.language)
+	zipWriter.SetFootnotes(footnotesPart)
 	defer func() {
 		if err := zipWriter.Close(); err != nil {
 			// Log error but don't override return value as document may have been partially written
@@ -861,6 +887,10 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 			// ones and adds the new one(s).
 			docRels = nil
 		}
+		settings := corePreserved.Settings
+		if footnotesPart != nil && footnotesPart.New {
+			settings = addFootnoteProperties(settings)
+		}
 
 		writerPreserved = &writer.PreservedParts{
 			Headers:          corePreserved.Headers,
@@ -872,7 +902,7 @@ func (d *document) WriteTo(w io.Writer) (int64, error) {
 			Additional:       corePreserved.Additional,
 			Themes:           corePreserved.Themes,
 			FontTable:        corePreserved.FontTable,
-			Settings:         corePreserved.Settings,
+			Settings:         settings,
 			WebSettings:      corePreserved.WebSettings,
 			CustomProperties: corePreserved.CustomProperties,
 			RootRels:         corePreserved.RootRels,

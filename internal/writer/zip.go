@@ -33,6 +33,7 @@ type ZipWriter struct {
 	zipWriter  *zip.Writer
 	serializer *serializer.DocumentSerializer
 	language   *domain.Language
+	footnotes  *FootnotesPart
 	// written records every entry name already created, so a later write
 	// path can tell that an earlier one already claimed the name.
 	written map[string]bool
@@ -77,6 +78,21 @@ func (zw *ZipWriter) SetLanguage(lang *domain.Language) {
 	zw.language = lang
 }
 
+// FootnotesPart is the word/footnotes.xml to write.
+type FootnotesPart struct {
+	Data   []byte
+	Target string
+	// New is set when the document had no footnotes part before: settings.xml
+	// then has to name the separator notes.
+	New bool
+}
+
+// SetFootnotes sets the footnotes part to write. Nil, the default, leaves the
+// package as it was: no part, or the preserved one.
+func (zw *ZipWriter) SetFootnotes(part *FootnotesPart) {
+	zw.footnotes = part
+}
+
 // WriteDocument writes a complete .docx document structure.
 // If preservedStyles is provided (non-nil), it will be written verbatim instead of serializing styles.
 // If preserved is provided, those parts will be written verbatim for complete round-trip fidelity.
@@ -101,7 +117,7 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 
 	// Write [Content_Types].xml
 	if roundTrip && len(preserved.ContentTypes) > 0 {
-		if err := zw.writeRaw("[Content_Types].xml", amendContentTypes(preserved.ContentTypes, headers, footers, media, numberingPart)); err != nil {
+		if err := zw.writeRaw("[Content_Types].xml", amendContentTypes(preserved.ContentTypes, headers, footers, media, numberingPart, zw.footnotes)); err != nil {
 			return fmt.Errorf("write preserved content types: %w", err)
 		}
 	} else {
@@ -270,6 +286,12 @@ func (zw *ZipWriter) WriteDocument(doc *xmlstructs.Document, rels *xmlstructs.Re
 		}
 	}
 
+	if zw.footnotes != nil {
+		if err := zw.writeRaw(PartArchivePath(zw.footnotes.Target), zw.footnotes.Data); err != nil {
+			return fmt.Errorf("write footnotes part: %w", err)
+		}
+	}
+
 	// Write additional preserved parts (comments, footnotes, customXml, etc.)
 	//
 	// This is the bucket for parts docxgo does not recognize, so anything
@@ -373,6 +395,9 @@ func (zw *ZipWriter) writeContentTypes(headers map[string]*xmlstructs.Header, fo
 
 	if numbering != nil {
 		addOverride(fmt.Sprintf("/word/%s", numbering.Target), constants.ContentTypeNumbering)
+	}
+	if zw.footnotes != nil {
+		addOverride("/"+PartArchivePath(zw.footnotes.Target), constants.ContentTypeFootnotes)
 	}
 
 	return zw.writeXML("[Content_Types].xml", ct)
@@ -636,12 +661,21 @@ func (zw *ZipWriter) writeDefaultSettings() error {
 <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 	<w:zoom w:percent="100"/>
 	<w:defaultTabStop w:val="720"/>
-	<w:characterSpacingControl w:val="doNotCompress"/>
+	<w:characterSpacingControl w:val="doNotCompress"/>` + zw.footnotePropertiesXML() + `
 	<w:compat>
 		<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>
 	</w:compat>` + zw.themeFontLangXML() + `
 </w:settings>`
 	return zw.writeRaw("word/settings.xml", []byte(settings))
+}
+
+// footnotePropertiesXML returns the w:footnotePr that names the separator
+// notes of a generated footnotes part, or an empty string without one.
+func (zw *ZipWriter) footnotePropertiesXML() string {
+	if zw.footnotes == nil || !zw.footnotes.New {
+		return ""
+	}
+	return "\n\t" + xmlstructs.FootnoteProperties
 }
 
 // themeFontLangXML returns the w:themeFontLang element reflecting the
@@ -735,8 +769,8 @@ func hasPart(parts map[string][]byte, name string) bool {
 // Malformed preserved bytes are returned unchanged rather than replaced: the
 // same call the document-rels path makes, for the same reason -- better to
 // keep a part that could not be parsed than to risk mangling it.
-func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, media []*manager.MediaFile, numbering *NumberingPart) []byte {
-	if len(headers) == 0 && len(footers) == 0 && len(media) == 0 && numbering == nil {
+func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Header, footers map[string]*xmlstructs.Footer, media []*manager.MediaFile, numbering *NumberingPart, footnotes *FootnotesPart) []byte {
+	if len(headers) == 0 && len(footers) == 0 && len(media) == 0 && numbering == nil && footnotes == nil {
 		return preservedBytes
 	}
 
@@ -769,6 +803,9 @@ func amendContentTypes(preservedBytes []byte, headers map[string]*xmlstructs.Hea
 		// A numbering part created after the document was opened (lists
 		// added to a file that had none) is not declared yet.
 		collect([]string{numbering.Target}, constants.ContentTypeNumbering)
+	}
+	if footnotes != nil {
+		collect([]string{footnotes.Target}, constants.ContentTypeFootnotes)
 	}
 
 	declaredExt := make(map[string]bool, len(types.Defaults))

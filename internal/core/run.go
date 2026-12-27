@@ -37,6 +37,7 @@ type run struct {
 	fields     []domain.Field     // Fields embedded in this run
 	breaks     []domain.BreakType // Breaks in this run
 	relManager *manager.RelationshipManager
+	note       *noteMark // set when the run is a footnote or endnote mark
 }
 
 // NewRun creates a new Run.
@@ -59,6 +60,9 @@ func (r *run) Text() string {
 
 // SetText sets the text content of this run.
 func (r *run) SetText(text string) error {
+	if r.note != nil && text != "" {
+		return errNoteMarkContent("Run.SetText")
+	}
 	r.text = text
 	return nil
 }
@@ -253,12 +257,18 @@ func (r *run) SetLanguage(lang *domain.Language) error {
 
 // AddText is a convenience method that appends text to the run.
 func (r *run) AddText(text string) error {
+	if r.note != nil && text != "" {
+		return errNoteMarkContent("Run.AddText")
+	}
 	r.text += text
 	return nil
 }
 
 // AddBreak adds a break to the run (page, column, or line break).
 func (r *run) AddBreak(breakType domain.BreakType) error {
+	if r.note != nil {
+		return errNoteMarkContent("Run.AddBreak")
+	}
 	if breakType < domain.BreakTypePage || breakType > domain.BreakTypeLine {
 		return errors.InvalidArgument("Run.AddBreak", "breakType", breakType, "invalid break type")
 	}
@@ -284,6 +294,9 @@ func (r *run) Breaks() []domain.BreakType {
 
 // AddField adds a field to this run (e.g., page number, TOC, hyperlink).
 func (r *run) AddField(field domain.Field) error {
+	if r.note != nil {
+		return errNoteMarkContent("Run.AddField")
+	}
 	if field == nil {
 		return errors.InvalidArgument("Run.AddField", "field", nil, "field cannot be nil")
 	}

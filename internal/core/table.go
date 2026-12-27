@@ -24,6 +24,7 @@ type table struct {
 	sourceStyle  string // style.Name as read from the source file, until SetStyle; see bindStyles
 	borders      domain.TableLevelBorders
 	layout       domain.TableLayout
+	story        *story // what the table's cells hand to their paragraphs
 	idGen        *manager.IDGenerator
 	relManager   *manager.RelationshipManager
 	mediaManager *manager.MediaManager
@@ -325,10 +326,18 @@ func NewTableCell(row *tableRow, id string, idGen *manager.IDGenerator, relManag
 	}
 }
 
+func (c *tableCell) story() *story {
+	if c.row == nil || c.row.table == nil {
+		return nil
+	}
+	return c.row.table.story
+}
+
 // AddParagraph adds a paragraph to this cell.
 func (c *tableCell) AddParagraph() (domain.Paragraph, error) {
 	id := c.idGen.NextParagraphID()
 	para := NewParagraph(id, c.idGen, c.relManager, c.mediaManager)
+	setStory(para, c.story())
 	c.paragraphs = append(c.paragraphs, para)
 	return para, nil
 }
@@ -605,6 +614,7 @@ func (c *tableCell) AddTable(rows, cols int) (domain.Table, error) {
 	}
 
 	table := NewTable(c.idGen.GenerateID("table"), rows, cols, c.idGen, c.relManager, c.mediaManager)
+	setStory(table, c.story())
 	c.tables = append(c.tables, table)
 	return table, nil
 }
