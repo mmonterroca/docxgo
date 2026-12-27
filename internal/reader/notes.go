@@ -116,11 +116,12 @@ func hydrateNoteRun(para domain.Paragraph, parts []*Element, ctx *reconstructCon
 		var mark strings.Builder
 		var symbols []core.NoteSymbol
 		for _, child := range part.Children {
-			if isNoteReference(child) {
+			switch {
+			case isNoteReference(child):
 				reference = child
-			} else if isWordElement(child, "t") {
+			case isWordElement(child, "t"):
 				mark.WriteString(child.Text)
-			} else if isWordElement(child, "sym") {
+			case isWordElement(child, "sym"):
 				font, _ := getWordAttr(child, "font")
 				char, _ := getWordAttr(child, "char")
 				symbols = append(symbols, core.NoteSymbol{Font: font, Char: char})
