@@ -1782,7 +1782,14 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 
 	// Serialize all styles from the style manager
 	for _, style := range styleManager.ListStyles() {
-		xmlStyle := s.serializeStyle(style, 0)
+		var xmlStyle *xml.Style
+		if style.ID() == domain.StyleIDFootnoteText {
+			// Its spacing is the default, and has to be written so that the
+			// spacing a theme gives Normal does not apply to the notes.
+			xmlStyle = s.SerializeStyle(style)
+		} else {
+			xmlStyle = s.serializeStyle(style, 0)
+		}
 		if xmlStyle != nil {
 			xmlStyles.AddStyle(xmlStyle)
 		}
