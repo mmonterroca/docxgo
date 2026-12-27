@@ -219,6 +219,16 @@ func ReconstructDocument(parsed *ParsedPackage) (domain.Document, error) {
 		}
 	}
 
+	// Runs after the body, headers and footers are hydrated, which is what
+	// tells the images that were read from the rest.
+	if keeper, ok := doc.(interface{ PreserveMedia(string, []byte) }); ok && parsed.Package != nil {
+		for path, part := range parsed.Package.Media {
+			if part != nil {
+				keeper.PreserveMedia(path, part.Data)
+			}
+		}
+	}
+
 	if snapshotter, ok := doc.(interface{ SnapshotStyleReferences() }); ok {
 		snapshotter.SnapshotStyleReferences()
 	}

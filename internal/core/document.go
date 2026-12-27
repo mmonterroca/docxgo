@@ -1292,6 +1292,22 @@ func (d *document) SetPreservedParts(parts *PreservedParts) {
 	}
 }
 
+// PreserveMedia keeps a media part of the source file. The ones that were read
+// into an image are in the media manager already. The rest belong to content
+// that is written back without being read, such as the pictures of footnotes,
+// endnotes and comments, so they are kept as they are and their names are not
+// given to new images.
+func (d *document) PreserveMedia(path string, data []byte) {
+	d.mediaManager.Reserve(path)
+	if _, err := d.mediaManager.GetByPath(path); err == nil {
+		return
+	}
+	if d.preservedAdditional == nil {
+		d.preservedAdditional = make(map[string][]byte)
+	}
+	d.preservedAdditional[path] = data
+}
+
 // GetPreservedParts returns all preserved parts for writing.
 func (d *document) GetPreservedParts() *PreservedParts {
 	if d == nil {
