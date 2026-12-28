@@ -121,7 +121,7 @@ func newStartupTheme() Theme {
 		spacing: ThemeSpacing{
 			ParagraphBefore: 0,
 			ParagraphAfter:  200, // 10pt - airy feel
-			LineSpacing:     280, // 1.4x - modern line height
+			LineSpacing:     280, // 1.17x - slightly open
 			HeadingBefore:   320, // 16pt - prominent sections
 			HeadingAfter:    160, // 8pt
 			SectionSpacing:  560, // 28pt - bold section breaks
@@ -170,7 +170,7 @@ func newModernTheme() Theme {
 		spacing: ThemeSpacing{
 			ParagraphBefore: 0,
 			ParagraphAfter:  240, // 12pt - generous spacing
-			LineSpacing:     300, // 1.5x - very readable
+			LineSpacing:     300, // 1.25x - very readable
 			HeadingBefore:   400, // 20pt - clear hierarchy
 			HeadingAfter:    200, // 10pt
 			SectionSpacing:  640, // 32pt - distinct sections

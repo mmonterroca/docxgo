@@ -57,7 +57,7 @@ func newTechPresentationTheme() Theme {
 	spacing := ThemeSpacing{
 		ParagraphBefore: 0,
 		ParagraphAfter:  160, // 8pt
-		LineSpacing:     260, // 1.3x
+		LineSpacing:     260, // 1.08x - same as Word's default
 		HeadingBefore:   320, // 16pt
 		HeadingAfter:    160, // 8pt
 		SectionSpacing:  480, // 24pt
