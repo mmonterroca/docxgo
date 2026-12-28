@@ -90,7 +90,7 @@ func main() {
     spacing := themes.ThemeSpacing{
         ParagraphBefore: 0,
         ParagraphAfter:  200,  // 10pt
-        LineSpacing:     260,  // 1.3x line height
+        LineSpacing:     260,  // 1.08x line height
         HeadingBefore:   320,  // 16pt
         HeadingAfter:    160,  // 8pt
         SectionSpacing:  480,  // 24pt
