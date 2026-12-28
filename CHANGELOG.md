@@ -1,3 +1,18 @@
+## Unreleased
+
+### Fixed
+
+- **Saving the same document twice gives the same bytes** ([#147](https://github.com/mmonterroca/docxgo/issues/147), [#150](https://github.com/mmonterroca/docxgo/pull/150) by [@fixcik](https://github.com/fixcik)). Styles, relationships, media, headers, footers and the parts kept from an opened document were written in Go's random map order. They are now sorted. The creation and modification dates still go into the file, so set both in the metadata when you compare documents built at different times.
+- **A paragraph style keeps the values you set, even when they match docxgo's defaults** ([#150](https://github.com/mmonterroca/docxgo/pull/150) by [@fixcik](https://github.com/fixcik)). In a new document, `SetBold(false)`, `SetSize(22)`, `SetSpacingBefore(0)` or `SetAlignment(domain.AlignmentLeft)` on a style wrote nothing, so the style inherited the value of the style it is based on. `SetLineSpacing` on a style was never written. Bold and italic set to `false` are now also written for styles added to an opened document.
+- **A tab at the edge of a run is kept** ([#150](https://github.com/mmonterroca/docxgo/pull/150) by [@fixcik](https://github.com/fixcik)). Text that starts or ends with any whitespace, not only a space, is written with `xml:space="preserve"`.
+- **`w:pgMar` always has `w:gutter`** ([#150](https://github.com/mmonterroca/docxgo/pull/150) by [@fixcik](https://github.com/fixcik)), which the schema requires. The gutter of an existing section in an opened document is not changed.
+
+### Compatibility
+
+- **Documents that use a theme can paginate differently.** The built-in themes set an 11 pt body (12 pt in Academic) and a line spacing, but the 11 pt size and all line spacings were left out of the file. They are now written: Academic is double-spaced, and Startup, Modern, TechPresentation and TechDarkMode use between 1.08 and 1.25 lines.
+
+---
+
 ## v2.20.0 - 2026-12-25
 
 ### Added

@@ -181,7 +181,7 @@ func (s *RunSerializer) serializeTextContent(text string) *xml.Text {
 		Content: text,
 	}
 
-	if len(text) > 0 && (text[0] == ' ' || text[len(text)-1] == ' ') {
+	if strings.TrimSpace(text) != text {
 		xmlText.Space = "preserve"
 	}
 
@@ -1777,7 +1777,11 @@ func (s *DocumentSerializer) SerializeStyles(styleManager domain.StyleManager, l
 
 	// Serialize all styles from the style manager
 	for _, style := range styleManager.ListStyles() {
-		xmlStyle := s.serializeStyle(style, 0)
+		var edited manager.StyleProps
+		if es, ok := style.(interface{ EditedProps() manager.StyleProps }); ok {
+			edited = es.EditedProps()
+		}
+		xmlStyle := s.serializeStyle(style, edited)
 		if xmlStyle != nil {
 			xmlStyles.AddStyle(xmlStyle)
 		}
@@ -1966,16 +1970,16 @@ func (s *DocumentSerializer) serializeRunStyleProperties(style domain.Style, exp
 
 	// Bold
 	if rs, ok := style.(interface{ Bold() bool }); ok {
-		if rs.Bold() {
-			props.Bold = &xml.BoolValue{Val: boolPtr(true)}
+		if rs.Bold() || explicit.Has(manager.StyleBold) {
+			props.Bold = &xml.BoolValue{Val: boolPtr(rs.Bold())}
 			hasProps = true
 		}
 	}
 
 	// Italic
 	if rs, ok := style.(interface{ Italic() bool }); ok {
-		if rs.Italic() {
-			props.Italic = &xml.BoolValue{Val: boolPtr(true)}
+		if rs.Italic() || explicit.Has(manager.StyleItalic) {
+			props.Italic = &xml.BoolValue{Val: boolPtr(rs.Italic())}
 			hasProps = true
 		}
 	}
