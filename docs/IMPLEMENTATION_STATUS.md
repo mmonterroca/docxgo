@@ -1,7 +1,7 @@
 # docxgo v2 Implementation Status
 
 **Last Updated**: December 2026
-**Version**: 2.20.0 (Stable)
+**Version**: 2.20.1 (Stable)
 
 This document tracks the implementation status of all v2 features, helping developers understand what's available, what's in progress, and what's planned.
 
@@ -50,6 +50,7 @@ All development phases have been completed. The library has gone through multipl
 | v2.18.0     | Dec 2026 | Bulleted and numbered lists: `Document.NewList`, `NumberingReference.AtLevel`, builder `ListItem`, CLI/RPC `list` content item and Node.js `addList`, with `numbering.xml` written or merged into an existing part (#136) |
 | v2.19.0     | Dec 2026 | Reading lists back: `Document.ListItems` and `Document.ListLevel` with the labels Word shows, including style-inherited numbering, CLI `paragraph.list` list info; fixed table layout (`Table.SetLayout`); `docProps/app.xml` no longer carries a fixed `Company`; patched Go toolchain for CI and release binaries (#136) |
 | v2.20.0     | Dec 2026 | Superscript and subscript (`Run.SetVertAlign`, #145), line numbering in the margin (`Section.SetLineNumbering`, #151), and styles that work on an opened document whose file does not define them (#151) |
+| v2.20.1     | Dec 2026 | Saving the same document twice gives the same bytes (#147), styles keep the values you set even when they match the defaults, themes write their line spacing and 11 pt body size, tabs at the edge of a run are kept, and `w:pgMar` always has `w:gutter` (#150, contributed by @fixcik) |
 
 ---
 

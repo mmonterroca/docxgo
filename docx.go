@@ -95,7 +95,7 @@ func reconstructFromPackage(pkg *reader.Package, cfg openConfig, op string) (dom
 }
 
 // Version is the library version.
-const Version = "2.20.0"
+const Version = "2.20.1"
 
 // Common color constants exported for convenience.
 var (
