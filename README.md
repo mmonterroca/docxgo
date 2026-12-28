@@ -152,6 +152,13 @@ Node.js examples live in [`npm/examples/`](npm/examples/).
 
 ---
 
+## Used by
+
+[DocLang](https://github.com/ziradocs/toolchain), a command-line tool from ZiraDocs, uses docxgo to produce
+Word (`.docx`) files from Markdown. If you want to convert `.md` files without writing Go, start there.
+
+---
+
 ## Architecture
 
 Clean architecture with clear layer boundaries — `domain/` (public interfaces), `internal/` (implementations), `pkg/` (utilities), `themes/`, plus the `cmd/docxgo/` CLI binary and `npm/` Node.js wrapper. Interface segregation, dependency injection, explicit errors, a strongly typed public API, and thread-safe internal managers (a single `Document` is not thread-safe — guard concurrent access; see the package godoc's Thread Safety section). See **[docs/V2_DESIGN.md](docs/V2_DESIGN.md)** for the full rationale.
