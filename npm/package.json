@@ -45,7 +45,7 @@
     "node": ">=16.0.0"
   },
   "devDependencies": {
-    "@types/node": "^25.3.3",
+    "@types/node": "^26.6.12",
     "tsx": "^4.7.0",
     "typescript": "^5.4.0"
   },
