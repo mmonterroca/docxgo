@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -2426,6 +2427,119 @@ func TestHandleTableAdd_RejectedFieldLeavesNoOrphanTable(t *testing.T) {
 	result := listResp.Result.(map[string]interface{})
 	if count := result["count"]; count != 0 {
 		t.Errorf("expected no tables after rejected table.add, got count=%v", count)
+	}
+}
+
+// TestHandleTableAdd_EmptyTableRejected is a regression test: table.add used
+// to answer ok=true with the index of the last table already in the document
+// (or -1 when there was none) for a table with no rows or no cells, because
+// applyTable adds nothing in that case.
+func TestHandleTableAdd_EmptyTableRejected(t *testing.T) {
+	cell := func(text string) map[string]interface{} {
+		return map[string]interface{}{
+			"paragraphs": []interface{}{
+				map[string]interface{}{
+					"runs": []interface{}{map[string]interface{}{"text": text}},
+				},
+			},
+		}
+	}
+	oneRowTable := func() map[string]interface{} {
+		return map[string]interface{}{
+			"rows": []interface{}{
+				map[string]interface{}{"cells": []interface{}{cell("A1")}},
+			},
+		}
+	}
+
+	tests := []struct {
+		name   string
+		params map[string]interface{}
+	}{
+		{"no rows field", map[string]interface{}{}},
+		{"empty rows", map[string]interface{}{"rows": []interface{}{}}},
+		{"rows without cells", map[string]interface{}{
+			"rows": []interface{}{
+				map[string]interface{}{"cells": []interface{}{}},
+				map[string]interface{}{},
+			},
+		}},
+	}
+
+	for _, tc := range tests {
+		for _, existing := range []int{0, 1} {
+			t.Run(fmt.Sprintf("%s with %d existing tables", tc.name, existing), func(t *testing.T) {
+				s := newServer()
+				createResp := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{
+					"output": "buffer",
+				}))
+				docID := createResp.Result.(map[string]interface{})["documentId"].(string)
+
+				for i := 0; i < existing; i++ {
+					params := oneRowTable()
+					params["documentId"] = docID
+					if resp := s.dispatch(makeRequest(2, "table.add", params)); resp.Error != nil {
+						t.Fatalf("setup table.add failed: %+v", resp.Error)
+					}
+				}
+
+				params := map[string]interface{}{"documentId": docID}
+				for k, v := range tc.params {
+					params[k] = v
+				}
+				resp := s.dispatch(makeRequest(3, "table.add", params))
+				if resp.Error == nil {
+					t.Fatalf("expected an error, got result %+v", resp.Result)
+				}
+				if resp.Error.Code != "VALIDATION_ERROR" {
+					t.Errorf("expected VALIDATION_ERROR, got %s", resp.Error.Code)
+				}
+
+				listResp := s.dispatch(makeRequest(4, "table.list", map[string]interface{}{
+					"documentId": docID,
+				}))
+				result := listResp.Result.(map[string]interface{})
+				if count := result["count"]; count != existing {
+					t.Errorf("expected %d tables after rejected table.add, got count=%v", existing, count)
+				}
+			})
+		}
+	}
+}
+
+// TestHandleTableAdd_IndexIsNewTable checks the documented meaning of the
+// result: index is the position of the table that was just added.
+func TestHandleTableAdd_IndexIsNewTable(t *testing.T) {
+	s := newServer()
+	createResp := s.dispatch(makeRequest(1, "document.create", map[string]interface{}{
+		"output": "buffer",
+	}))
+	docID := createResp.Result.(map[string]interface{})["documentId"].(string)
+
+	for want := 0; want < 3; want++ {
+		resp := s.dispatch(makeRequest(2, "table.add", map[string]interface{}{
+			"documentId": docID,
+			"rows": []interface{}{
+				map[string]interface{}{
+					"cells": []interface{}{
+						map[string]interface{}{
+							"paragraphs": []interface{}{
+								map[string]interface{}{
+									"runs": []interface{}{map[string]interface{}{"text": "x"}},
+								},
+							},
+						},
+					},
+				},
+			},
+		}))
+		if resp.Error != nil {
+			t.Fatalf("table.add failed: %+v", resp.Error)
+		}
+		got := resp.Result.(map[string]interface{})["index"]
+		if got != want {
+			t.Errorf("table %d: expected index %d, got %v", want, want, got)
+		}
 	}
 }
 
