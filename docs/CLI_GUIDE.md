@@ -885,6 +885,8 @@ Adds a table to an existing document. Uses the same table format as the content 
 | `alignment` | String | No | Table alignment |
 | `width` | Object | No | `{ "type": "dxa", "value": 9000 }` |
 
+`rows` needs at least one row with at least one cell. A request without rows or cells is rejected with a `VALIDATION_ERROR` and adds nothing.
+
 **Success result:**
 
 ```json

@@ -1,3 +1,11 @@
+## Unreleased
+
+### Fixed
+
+- **`table.add` rejects a table without rows or cells** ([#98](https://github.com/mmonterroca/docxgo/issues/98)). A request with no `rows`, an empty `rows` array, or rows that have no cells adds no table, but was answered with `{"ok": true, "index": N}` where `N` was the index of the last table already in the document, or `-1` when there was none. It now returns a `VALIDATION_ERROR` and leaves the document unchanged.
+
+---
+
 ## v2.20.1 - 2026-12-28
 
 ### Fixed

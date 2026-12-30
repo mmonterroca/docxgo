@@ -1054,6 +1054,15 @@ func (s *server) handleTableAdd(req *Request) Response {
 			fmt.Sprintf("document %q not found", params.DocumentID), op)
 	}
 
+	// applyTable adds nothing for a table without rows or without cells, and
+	// the index reported below is that of the last table in the document, so
+	// such a request would be answered with ok=true and the index of a
+	// different table (or -1). Reject it instead.
+	if !tableItemHasCells(params.tableItem) {
+		return errorResponse(req.ID, errors.ErrCodeValidation,
+			"rows must contain at least one row with at least one cell", op)
+	}
+
 	// Validate against a scratch document before touching doc: applyTable
 	// can fail partway through a multi-row, multi-cell table (e.g. a field
 	// constructor rejecting a quote in some cell), which would otherwise
@@ -2327,6 +2336,17 @@ func applyImage(para domain.Paragraph, img *imageDef) error {
 // or a header/footer part from the same code path.
 type tableTarget interface {
 	AddTable(rows, cols int) (domain.Table, error)
+}
+
+// tableItemHasCells reports whether the table has at least one row with a
+// cell. applyTable adds no table when it has none.
+func tableItemHasCells(item tableItem) bool {
+	for _, row := range item.Rows {
+		if len(row.Cells) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // applyTable adds a table to target (the document body, or a header/footer).
