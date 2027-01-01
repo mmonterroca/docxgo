@@ -90,6 +90,32 @@ func TestParagraphShading_SchemaOrder(t *testing.T) {
 	}
 }
 
+func TestParagraphBorders_SchemaOrder(t *testing.T) {
+	doc := NewDocument()
+	p, err := doc.AddParagraph()
+	if err != nil {
+		t.Fatalf("AddParagraph: %v", err)
+	}
+	b := domain.BorderStyle{Style: domain.BorderSingle, Width: 6}
+	if err := p.SetBorders(domain.ParagraphBorders{Top: b, Left: b, Bottom: b, Right: b}); err != nil {
+		t.Fatalf("SetBorders: %v", err)
+	}
+
+	xml := documentXML(t, doc)
+	borders := regexp.MustCompile(`(?s)<w:pBdr>(.*?)</w:pBdr>`).FindStringSubmatch(xml)
+	if borders == nil {
+		t.Fatalf("no w:pBdr in document.xml:\n%s", xml)
+	}
+	var got []string
+	for _, m := range regexp.MustCompile(`<w:([A-Za-z]+)`).FindAllStringSubmatch(borders[1], -1) {
+		got = append(got, m[1])
+	}
+	const want = "top left bottom right"
+	if order := strings.Join(got, " "); order != want {
+		t.Errorf("w:pBdr children = %q, want %q", order, want)
+	}
+}
+
 // TestParagraphShading_BlackIsNotUnset guards the reason for the bool in
 // Shading(): Color's zero value is black, so an explicit black fill must
 // still be written, and an untouched paragraph must not get one.
